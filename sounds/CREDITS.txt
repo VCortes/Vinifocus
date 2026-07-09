@@ -1,0 +1,24 @@
+Créditos dos áudios (todos de uso livre — Domínio Público ou CC0, sem exigência
+de atribuição; os créditos abaixo são cortesia). Fonte: Wikimedia Commons.
+
+TIC-TAC
+- tick-clock.ogg        "Clock ticking"        — Domínio Público (pdsounds.org)
+                        https://commons.wikimedia.org/wiki/File:Clock_ticking.ogg
+- tick-alarmclock.ogg   "Alarm clock ticking"  — Domínio Público (pdsounds.org)
+                        https://commons.wikimedia.org/wiki/File:Alarm_clock_ticking.ogg
+- tick-metronome.ogg    "Metronome 60bpm"      — CC0 (cortado p/ 6s + convertido p/ ogg)
+                        https://commons.wikimedia.org/wiki/File:Metronome_60bpm.wav
+- tick-click50.ogg      "50BPMclicktrack"      — Domínio Público
+                        https://commons.wikimedia.org/wiki/File:50BPMclicktrack.ogg
+- tick-ticking.mp3      "ticking-clock_1" (freesound community, via Pixabay) — CC0/uso livre
+                        arquivo fornecido pelo usuário (freesound_community-ticking-clock_1-27477)
+
+ALARME
+- alarm-beep.ogg        "Simple Happy Beep"    — CC0
+                        https://commons.wikimedia.org/wiki/File:Simple_Happy_Beep.ogg
+- alarm-chime.wav       "Chime (1) Sample"     — CC0
+                        https://commons.wikimedia.org/wiki/File:Chime_(1)_Sample.wav
+- alarm-siren.ogg       "Alarm or siren"       — Domínio Público
+                        https://commons.wikimedia.org/wiki/File:Alarm_or_siren.ogg
+- alarm-notification.mp3 "new-notification-036" (Universfield, via Pixabay) — CC0/uso livre
+                        arquivo fornecido pelo usuário (universfield-new-notification-036-485897)

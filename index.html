@@ -1,0 +1,1402 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pomodoro</title>
+  <style>
+    /* ---------- Reset básico ---------- */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #ba4949;            /* cor do modo atual (troca via JS) */
+      --bg-dark: #a04141;
+      --card: rgba(255, 255, 255, 0.1);
+      --white: #ffffff;
+      --radius: 8px;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    }
+
+    html, body { height: 100%; }
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--white);
+      transition: background 0.6s ease;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .wrap { max-width: 620px; margin: 0 auto; padding: 0 16px 80px; }
+
+    /* ---------- Cabeçalho ---------- */
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 16px 4px; margin-bottom: 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.25);
+    }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 20px; }
+    .brand .dot { font-size: 22px; }
+    .header-btns { display: flex; gap: 8px; }
+
+    button { font-family: inherit; cursor: pointer; border: none; }
+
+    .ghost-btn {
+      background: rgba(255, 255, 255, 0.2);
+      color: var(--white);
+      padding: 8px 12px; border-radius: 4px;
+      font-weight: 600; font-size: 14px;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: background 0.15s;
+    }
+    .ghost-btn:hover { background: rgba(255, 255, 255, 0.3); }
+
+    /* ---------- Cartão do timer ---------- */
+    .timer-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 20px 0 30px;
+      text-align: center;
+      margin: 30px 0 20px;
+    }
+    .tabs { display: flex; justify-content: center; gap: 4px; margin-bottom: 20px; }
+    .tab {
+      background: transparent; color: var(--white);
+      padding: 6px 12px; border-radius: 4px;
+      font-weight: 600; font-size: 14px; opacity: 0.9;
+    }
+    .tab.active { background: rgba(0, 0, 0, 0.15); font-weight: 800; opacity: 1; }
+
+    .time {
+      /* fonte monoespaçada: todo dígito tem a MESMA largura, então o relógio não anda */
+      font-family: "Consolas", "SF Mono", "Roboto Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+      font-size: 110px; font-weight: 800; line-height: 1.1;
+      letter-spacing: 2px;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+    }
+
+    .start-btn {
+      margin-top: 16px;
+      background: var(--white);
+      color: var(--bg);
+      font-size: 22px; font-weight: 800; letter-spacing: 2px;
+      text-transform: uppercase;
+      padding: 14px 0; width: 200px; border-radius: 4px;
+      box-shadow: 0 6px 0 rgba(0, 0, 0, 0.2);
+      transition: color 0.6s, transform 0.06s, box-shadow 0.06s;
+    }
+    .start-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.2); }
+    .start-btn.running { box-shadow: 0 2px 0 rgba(0, 0, 0, 0.2); transform: translateY(4px); }
+
+    /* Abas em linha única; se faltar espaço, rola na horizontal em vez de quebrar */
+    .tabs { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab { white-space: nowrap; flex: none; }
+
+    /* ---------- Aba de gráfico (estatísticas) ---------- */
+    .chart-view { display: none; padding: 8px 18px 6px; }
+    .timer-card.show-chart .time,
+    .timer-card.show-chart .start-btn { display: none; }
+    .timer-card.show-chart .chart-view { display: block; }
+
+    .chart-title { font-size: 15px; font-weight: 700; opacity: 0.9; margin-bottom: 14px; }
+    .chart-bars {
+      display: flex; align-items: flex-end; justify-content: safe center;
+      gap: 12px; padding-top: 6px;
+      overflow-x: auto; overflow-y: hidden;   /* altura se ajusta; nunca rola na vertical */
+      scrollbar-width: thin;                  /* barra horizontal fina (Firefox) */
+      scrollbar-color: rgba(255, 255, 255, 0.5) transparent;
+    }
+    .chart-bars::-webkit-scrollbar { height: 8px; }
+    .chart-bars::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.12); border-radius: 4px; }
+    .chart-bars::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.45); border-radius: 4px; }
+    .chart-bars::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.65); }
+    .chart-col {
+      flex: 1 1 0; min-width: 44px; max-width: 90px;
+      display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+    }
+    .chart-val { font-size: 15px; font-weight: 800; margin-bottom: 6px; line-height: 1.15; text-align: center; }
+    .chart-pct { display: block; font-size: 11px; font-weight: 600; opacity: 0.75; }
+    .chart-bar {
+      width: 62%; max-width: 46px; min-height: 3px;
+      border-radius: 6px 6px 0 0; transition: height 0.35s ease;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+    }
+    .chart-label {
+      font-size: 12px; margin-top: 8px; text-align: center; opacity: 0.95;
+      width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .chart-empty { opacity: 0.8; font-size: 14px; padding: 40px 0; }
+
+    /* ---------- Indicador de foco atual ---------- */
+    .status { text-align: center; margin-bottom: 24px; min-height: 24px; }
+    .status .count { opacity: 0.7; font-size: 14px; font-weight: 600; }
+    .status .label { font-size: 18px; font-weight: 500; margin-top: 2px; }
+
+    /* ---------- Lista de tarefas ---------- */
+    .tasks-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding-bottom: 10px; border-bottom: 2px solid rgba(255, 255, 255, 0.3);
+      margin-bottom: 12px;
+    }
+    .tasks-head h2 { font-size: 18px; font-weight: 800; }
+
+    /* ---------- Barra de proporção (empilhada) ---------- */
+    .proportion-bar {
+      display: flex; height: 34px; border-radius: 8px; overflow: hidden;
+      margin-bottom: 14px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.12);
+    }
+    .proportion-bar:empty { display: none; }
+    .prop-seg {
+      position: relative;
+      min-width: 2px; cursor: default;
+      transition: width 0.35s ease;
+    }
+    .prop-label {
+      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      background: rgba(0, 0, 0, 0.78); color: #fff;
+      font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 5px;
+      white-space: nowrap; pointer-events: none;
+      opacity: 0; transition: opacity 0.15s; z-index: 2;
+    }
+    .prop-seg:hover, .prop-seg.show-label { z-index: 3; }
+    .prop-seg:hover .prop-label, .prop-seg.show-label .prop-label { opacity: 1; }
+
+    .task {
+      background: var(--white); color: #333;
+      border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px;
+      display: flex; align-items: center; gap: 12px;
+      border-left: 6px solid transparent;
+      box-shadow: 0 2px 2px rgba(0, 0, 0, 0.1);
+      transition: border-color 0.2s;
+    }
+    .task.active { border-left-color: var(--bg); }
+    .task.done .task-name { text-decoration: line-through; color: #aaa; }
+    .task.dragging { opacity: 0.4; }
+    .task.drag-over { border-top: 3px solid var(--bg); }
+    .drag-handle {
+      cursor: grab; color: #ccc; font-size: 18px; flex: none;
+      user-select: none; line-height: 1;
+    }
+    .drag-handle:active { cursor: grabbing; }
+
+    .task .check {
+      width: 24px; height: 24px; border-radius: 50%;
+      border: 2px solid #ccc; background: #fff; flex: none;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; color: #fff;
+    }
+    .task.done .check { background: #888; border-color: #888; }
+    .task-main { flex: 1; min-width: 0; cursor: pointer; }
+    .task-name { font-weight: 700; font-size: 15px; word-break: break-word; }
+    .task-meta { font-size: 13px; color: #888; margin-top: 2px; }
+    .task-badge {
+      font-size: 16px; font-weight: 700; color: #555;
+      display: inline-flex; align-items: center; gap: 2px;
+      flex: none; white-space: nowrap; margin-right: 2px;
+    }
+    .task-actions { display: flex; gap: 4px; flex: none; }
+    .icon-btn {
+      background: transparent; color: #999; font-size: 16px;
+      width: 28px; height: 28px; border-radius: 4px;
+    }
+    .icon-btn:hover { background: #eee; color: #333; }
+
+    .add-task {
+      width: 100%; background: rgba(255, 255, 255, 0.1);
+      border: 2px dashed rgba(255, 255, 255, 0.5);
+      color: var(--white); font-weight: 700; font-size: 15px;
+      padding: 16px; border-radius: var(--radius);
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      transition: background 0.15s;
+    }
+    .add-task:hover { background: rgba(255, 255, 255, 0.2); }
+
+    /* ---------- Formulário inline de tarefa ---------- */
+    .task-form {
+      background: var(--white); color: #333;
+      border-radius: var(--radius); padding: 18px; margin-bottom: 10px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+    }
+    .task-form input[type="text"] {
+      width: 100%; border: none; outline: none;
+      font-size: 18px; font-weight: 700; font-style: italic; color: #555;
+      padding: 4px 0 10px;
+    }
+    .task-form .fields { display: flex; flex-wrap: wrap; gap: 20px; margin: 10px 0 16px; }
+    .field label { display: block; font-size: 13px; font-weight: 700; color: #555; margin-bottom: 4px; }
+    .field .num { display: flex; align-items: center; gap: 6px; }
+    .field input[type="number"] {
+      width: 64px; border: 1px solid #ddd; background: #f6f6f6;
+      border-radius: 4px; padding: 8px; font-size: 15px; font-weight: 700; color: #333;
+      text-align: center;
+    }
+    .field input[type="color"] {
+      width: 64px; height: 40px; padding: 2px; border: 1px solid #ddd;
+      border-radius: 4px; background: #f6f6f6; cursor: pointer;
+    }
+    .field .hint { font-size: 12px; color: #aaa; margin-top: 4px; }
+    .form-actions { display: flex; justify-content: flex-end; gap: 8px; background: #f6f6f6; margin: 16px -18px -18px; padding: 14px 18px; border-radius: 0 0 var(--radius) var(--radius); }
+    .btn { padding: 8px 16px; border-radius: 4px; font-weight: 700; font-size: 14px; }
+    .btn-cancel { background: transparent; color: #888; }
+    .btn-save { background: #222; color: #fff; }
+
+    /* ---------- Modal de configurações ---------- */
+    .overlay {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5);
+      display: none; align-items: flex-start; justify-content: center;
+      padding: 40px 16px; z-index: 10; overflow-y: auto;
+    }
+    .overlay.open { display: flex; }
+    .modal {
+      background: #fff; color: #333; border-radius: var(--radius);
+      width: 100%; max-width: 400px; overflow: hidden;
+    }
+    .modal-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 16px 20px; border-bottom: 1px solid #eee;
+      font-weight: 800; color: #555; text-transform: uppercase; font-size: 14px; letter-spacing: 1px;
+    }
+    .modal-head .x { background: transparent; color: #999; font-size: 20px; }
+    .modal-body { padding: 8px 20px 20px; }
+    .set-group-title { color: #888; font-weight: 800; font-size: 13px; text-transform: uppercase; letter-spacing: 1px; margin: 16px 0 10px; }
+    .set-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; }
+    .set-row label { font-weight: 600; color: #555; font-size: 14px; }
+    .set-inline { display: flex; gap: 12px; }
+    .set-inline .set-col { flex: 1; }
+    .set-inline .set-col label { display: block; font-size: 12px; color: #888; margin-bottom: 4px; }
+    .set-row input[type="number"], .set-inline input[type="number"] {
+      width: 100%; border: 1px solid #ddd; background: #efefef; border-radius: 4px;
+      padding: 8px; font-size: 15px; font-weight: 700; color: #333;
+    }
+    .set-row.single input[type="number"] { width: 80px; }
+    .set-row select {
+      border: 1px solid #ddd; background: #efefef; border-radius: 4px;
+      padding: 7px 10px; font-size: 14px; font-weight: 700; color: #333; min-width: 150px;
+    }
+    .set-row .vol { display: flex; align-items: center; gap: 8px; }
+    .set-row .vol input[type="range"] { width: 130px; accent-color: #222; }
+    .set-row .vol output { font-size: 13px; font-weight: 700; color: #555; width: 34px; text-align: right; }
+    .switch { position: relative; width: 44px; height: 24px; flex: none; }
+    .switch input { display: none; }
+    .slider { position: absolute; inset: 0; background: #ccc; border-radius: 24px; transition: 0.2s; }
+    .slider::before { content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: 0.2s; }
+    .switch input:checked + .slider { background: #222; }
+    .switch input:checked + .slider::before { transform: translateX(20px); }
+    .modal-foot { background: #f6f6f6; padding: 14px 20px; display: flex; justify-content: flex-end; gap: 8px; }
+    .confirm-msg { color: #555; font-size: 15px; line-height: 1.5; }
+    .data-actions { display: flex; gap: 8px; margin-top: 6px; }
+    .data-btn {
+      flex: 1; padding: 10px; border-radius: 4px; font-weight: 700; font-size: 14px;
+      border: 1px solid #ddd; background: #f6f6f6; color: #333;
+    }
+    .data-btn:hover { background: #ececec; }
+
+    @media (max-width: 420px) {
+      .time { font-size: 88px; }
+      .brand { font-size: 17px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand"><span class="dot">🍅</span> Pomodoro</div>
+      <div class="header-btns">
+        <button class="ghost-btn" id="openSettings">⚙️ Configurações</button>
+      </div>
+    </header>
+
+    <!-- Timer -->
+    <section class="timer-card" id="timerCard">
+      <div class="tabs">
+        <button class="tab active" data-mode="focus">Pomodoro</button>
+        <button class="tab" data-mode="short">Intervalo Curto</button>
+        <button class="tab" data-mode="long">Intervalo Longo</button>
+        <button class="tab" data-view="chart">📊 Concluídos</button>
+      </div>
+      <div class="time" id="time">25:00</div>
+      <button class="start-btn" id="startBtn">Iniciar</button>
+      <div class="chart-view" id="chartView">
+        <div class="chart-title">Pomodoros concluídos por tarefa</div>
+        <div class="chart-bars" id="chartBars"></div>
+      </div>
+    </section>
+
+    <div class="status">
+      <div class="count" id="pomoCount">#1</div>
+      <div class="label" id="statusLabel">Hora de focar!</div>
+    </div>
+
+    <!-- Tarefas -->
+    <div class="tasks-head">
+      <h2>Tarefas</h2>
+      <button class="ghost-btn" id="clearDone">Limpar concluídas</button>
+    </div>
+    <div class="proportion-bar" id="proportionBar"></div>
+    <div id="taskList"></div>
+    <div id="formSlot"></div>
+    <button class="add-task" id="addTaskBtn">➕ Adicionar tarefa</button>
+  </div>
+
+  <!-- Modal de configurações -->
+  <div class="overlay" id="settingsOverlay">
+    <div class="modal">
+      <div class="modal-head">Configurações <button class="x" id="closeSettings">✕</button></div>
+      <div class="modal-body">
+        <div class="set-group-title">⏱ Tempo (minutos)</div>
+        <div class="set-inline">
+          <div class="set-col">
+            <label>Pomodoro (x)</label>
+            <input type="number" id="cfgFocus" min="1" max="180" />
+          </div>
+          <div class="set-col">
+            <label>Interv. Curto (y)</label>
+            <input type="number" id="cfgShort" min="1" max="120" />
+          </div>
+          <div class="set-col">
+            <label>Interv. Longo (w)</label>
+            <input type="number" id="cfgLong" min="1" max="180" />
+          </div>
+        </div>
+
+        <div class="set-row single" style="margin-top:14px">
+          <label>Intervalo longo a cada (z) pomodoros</label>
+          <input type="number" id="cfgInterval" min="1" max="12" />
+        </div>
+
+        <div class="set-group-title">🔁 Automação</div>
+        <div class="set-row">
+          <label>Iniciar intervalos automaticamente</label>
+          <span class="switch"><input type="checkbox" id="cfgAutoBreak" /><span class="slider"></span></span>
+        </div>
+        <div class="set-row">
+          <label>Iniciar pomodoros automaticamente</label>
+          <span class="switch"><input type="checkbox" id="cfgAutoPomo" /><span class="slider"></span></span>
+        </div>
+        <div class="set-group-title">🔊 Tic-tac</div>
+        <div class="set-row">
+          <label>Tocar durante a contagem</label>
+          <span class="switch"><input type="checkbox" id="cfgTick" /><span class="slider"></span></span>
+        </div>
+        <div class="set-row">
+          <label>Som</label>
+          <select id="cfgTickSound"></select>
+        </div>
+        <div class="set-row">
+          <label>Volume</label>
+          <span class="vol"><input type="range" id="cfgTickVolume" min="0" max="100" /><output id="cfgTickVolOut"></output></span>
+        </div>
+        <div class="set-row">
+          <button class="data-btn" id="previewTick">▶︎ Ouvir tic-tac</button>
+        </div>
+
+        <div class="set-group-title">🔔 Alarme</div>
+        <div class="set-row">
+          <label>Tocar ao terminar cada fase</label>
+          <span class="switch"><input type="checkbox" id="cfgSound" /><span class="slider"></span></span>
+        </div>
+        <div class="set-row">
+          <label>Som</label>
+          <select id="cfgAlarmSound"></select>
+        </div>
+        <div class="set-row">
+          <label>Volume</label>
+          <span class="vol"><input type="range" id="cfgAlarmVolume" min="0" max="100" /><output id="cfgAlarmVolOut"></output></span>
+        </div>
+        <div class="set-row">
+          <button class="data-btn" id="previewAlarm">▶︎ Ouvir alarme</button>
+        </div>
+
+        <div class="set-group-title">💾 Dados da sessão</div>
+        <div class="data-actions">
+          <button class="data-btn" id="exportBtn">⬇️ Exportar JSON</button>
+          <button class="data-btn" id="importBtn">⬆️ Importar JSON</button>
+        </div>
+        <input type="file" id="importFile" accept="application/json,.json" style="display:none" />
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-save" id="saveSettings">Salvar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de confirmação de troca de modo -->
+  <div class="overlay" id="confirmOverlay">
+    <div class="modal">
+      <div class="modal-head">Trocar de modo? <button class="x" id="confirmClose">✕</button></div>
+      <div class="modal-body">
+        <p class="confirm-msg" id="confirmMsg"></p>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-cancel" id="confirmCancel">Cancelar</button>
+        <button class="btn btn-save" id="confirmOk">Trocar mesmo assim</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  "use strict";
+
+  // ==========================================================================
+  // Estado e persistência
+  // ==========================================================================
+  const STORE_KEY = "pomodoro-state-v1";
+
+  const defaultSettings = {
+    focus: 25,        // x - duração do pomodoro
+    short: 5,         // y - intervalo curto
+    long: 15,         // w - intervalo longo
+    interval: 4,      // z - intervalo longo a cada z pomodoros
+    autoBreak: true,
+    autoPomo: true,
+    sound: true,      // alarme ao terminar cada fase
+    tick: true,       // tic-tac contínuo durante a contagem
+    tickSound: "clock",   // som do tic-tac (arquivo em sounds/)
+    tickVolume: 45,       // 0..100
+    alarmSound: "beep",   // som do alarme (arquivo em sounds/)
+    alarmVolume: 70,      // 0..100
+  };
+
+  const MODES = {
+    focus: { label: "Hora de focar!", bg: "#ba4949", tab: "focus", name: "Pomodoro" },
+    short: { label: "Hora de uma pausa curta!", bg: "#38858a", tab: "short", name: "Intervalo Curto" },
+    long:  { label: "Hora de uma pausa longa!", bg: "#397097", tab: "long", name: "Intervalo Longo" },
+  };
+
+  let state = loadState();
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          settings: { ...defaultSettings, ...(parsed.settings || {}) },
+          tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
+          colors: (parsed.colors && typeof parsed.colors === "object") ? parsed.colors : {},
+        };
+      }
+    } catch (e) { /* estado corrompido: recomeça limpo */ }
+    return { settings: { ...defaultSettings }, tasks: seedTasks(), colors: {} };
+  }
+
+  function seedTasks() {
+    return [
+      { id: uid(), name: "Tarefa A", minutes: null, pomodoros: 3, done: false, completed: 0 },
+      { id: uid(), name: "Tarefa B", minutes: null, pomodoros: 2, done: false, completed: 0 },
+    ];
+  }
+
+  function saveState() {
+    localStorage.setItem(STORE_KEY, JSON.stringify(state));
+  }
+
+  function uid() {
+    // sem Math.random dependente: id incremental por tempo + contador
+    uid._n = (uid._n || 0) + 1;
+    return "t" + Date.now().toString(36) + uid._n;
+  }
+
+  // ==========================================================================
+  // Motor do ciclo (a parte central)
+  // --------------------------------------------------------------------------
+  // A lista de tarefas ativas vira uma sequência de foco que se repete.
+  // Ex.: A(3), B(2) -> [A, A, A, B, B] -> repete infinitamente.
+  // Duas contagens SEPARADAS, com papéis distintos:
+  //  - completedPomos: quantos focos já terminaram (decide o intervalo longo).
+  //  - cursor: posição na sequência (qual tarefa é a atual). O clique numa
+  //    tarefa reposiciona o cursor sem afetar a contagem do intervalo longo.
+  // ==========================================================================
+  const timer = {
+    mode: "focus",         // focus | short | long
+    remaining: 0,          // segundos restantes
+    running: false,
+    tickId: null,
+    completedPomos: 0,     // quantos focos já foram concluídos no total
+    cursor: 0,             // posição na sequência de foco (tarefa atual)
+  };
+
+  function activeTasks() {
+    return state.tasks.filter(t => !t.done && t.pomodoros > 0);
+  }
+
+  // Sequência de foco expandida: [taskId repetido pomodoros vezes, ...]
+  function focusSequence() {
+    const seq = [];
+    for (const t of activeTasks()) {
+      for (let i = 0; i < t.pomodoros; i++) seq.push(t.id);
+    }
+    return seq;
+  }
+
+  // Qual tarefa corresponde ao foco atual (apontada pelo cursor).
+  function currentTask() {
+    const seq = focusSequence();
+    if (seq.length === 0) return null;
+    const taskId = seq[timer.cursor % seq.length];
+    return state.tasks.find(t => t.id === taskId) || null;
+  }
+
+  // Clicar numa tarefa a torna a ativa: move o cursor para ela e o ciclo
+  // continua a partir dali. Só vale para tarefas ativas (não concluídas).
+  function setActiveTask(id) {
+    const seq = focusSequence();
+    const idx = seq.indexOf(id);
+    if (idx < 0) return;                              // concluída / sem pomodoros
+    if (seq[timer.cursor % seq.length] === id) return; // já é a ativa: nada a fazer
+    timer.cursor = idx;
+    if (timer.mode === "focus") timer.remaining = durationFor("focus"); // adota o tempo dela
+    renderAll();
+  }
+
+  // Duração (segundos) do modo atual. Foco pode ser sobrescrito pela tarefa.
+  function durationFor(mode) {
+    if (mode === "short") return state.settings.short * 60;
+    if (mode === "long")  return state.settings.long * 60;
+    const task = currentTask();
+    const minutes = (task && task.minutes) ? task.minutes : state.settings.focus;
+    return minutes * 60;
+  }
+
+  // Depois de concluir um foco: intervalo longo a cada z pomodoros, senão curto.
+  function breakAfterFocus() {
+    const z = state.settings.interval;
+    return (timer.completedPomos % z === 0) ? "long" : "short";
+  }
+
+  // ==========================================================================
+  // Controle do timer
+  // ==========================================================================
+  function setMode(mode, { resetTime = true } = {}) {
+    timer.mode = mode;
+    if (resetTime) timer.remaining = durationFor(mode);
+    applyModeVisuals();
+    renderTimer();
+    renderStatus();
+    renderTasks();
+  }
+
+  function applyModeVisuals() {
+    const m = MODES[timer.mode];
+    document.documentElement.style.setProperty("--bg", m.bg);
+    const chartActive = timerCard.classList.contains("show-chart");
+    document.querySelectorAll(".tab").forEach(tab => {
+      const isActive = chartActive ? tab.dataset.view === "chart" : tab.dataset.mode === timer.mode;
+      tab.classList.toggle("active", isActive);
+    });
+  }
+
+  function start() {
+    if (timer.running) return;
+    if (timer.remaining <= 0) timer.remaining = durationFor(timer.mode);
+    timer.running = true;
+    startBtn.textContent = "Pausar";
+    startBtn.classList.add("running");
+    timer.tickId = setInterval(tick, 1000);
+    startTick(); // loop do tic-tac (play() sob o gesto do usuário libera o áudio)
+  }
+
+  function pause() {
+    timer.running = false;
+    startBtn.textContent = "Iniciar";
+    startBtn.classList.remove("running");
+    clearInterval(timer.tickId);
+    stopTick();
+  }
+
+  function toggle() {
+    timer.running ? pause() : start();
+  }
+
+  function tick() {
+    timer.remaining--;
+    if (timer.remaining <= 0) {
+      completePhase();
+      return;
+    }
+    renderTimer();
+  }
+
+  // Fim de uma fase -> decide a próxima fase e (auto)inicia se configurado.
+  function completePhase() {
+    pause();
+    playAlarm();
+
+    let autoStart;
+    if (timer.mode === "focus") {
+      const finished = currentTask();               // tarefa que acabou de ser focada
+      if (finished) finished.completed = (finished.completed || 0) + 1; // contagem automática
+      timer.completedPomos++;   // contagem para o intervalo longo
+      timer.cursor++;           // avança para a próxima tarefa da sequência
+      saveState();
+      const next = breakAfterFocus();
+      setMode(next);
+      autoStart = state.settings.autoBreak;
+    } else {
+      // terminou um intervalo -> volta para o foco (próxima tarefa da sequência)
+      setMode("focus");
+      autoStart = state.settings.autoPomo;
+    }
+
+    renderStatus();
+    renderTasks();
+    if (autoStart && activeTasks().length > 0) start();
+  }
+
+  // ==========================================================================
+  // Renderização
+  // ==========================================================================
+  const timeEl = document.getElementById("time");
+  const startBtn = document.getElementById("startBtn");
+  const pomoCountEl = document.getElementById("pomoCount");
+  const statusLabel = document.getElementById("statusLabel");
+  const taskList = document.getElementById("taskList");
+  const timerCard = document.getElementById("timerCard");
+  const chartBars = document.getElementById("chartBars");
+
+  // 50 cores iniciais em tons pastel/bebê. Alimentam a associação automática
+  // nome -> cor (na ordem, sem repetir). Esgotadas as 50, gera pastéis aleatórios.
+  const PASTEL_50 = [
+    "#fff6a5", "#c8f7c5", "#c3e8ff", "#ffd6e8", "#e5d4ff", "#ffe0b3", "#d0f5ee", "#ffc7c7",
+    "#f7f7b0", "#d9f7be", "#b5f5c9", "#b5f0e0", "#b5e8f5", "#c5dbff", "#d6d6ff", "#ecd6ff",
+    "#ffd6f5", "#ffd6df", "#ffdac2", "#ffeec2", "#fff5c2", "#eef7c2", "#d6f0a8", "#b8e9a8",
+    "#a8e6c1", "#a8e6d8", "#a8dce6", "#a8c8f0", "#bcbdf0", "#d3bdf0", "#ecbdf0", "#f5bde0",
+    "#f7bdc9", "#f7c6bd", "#f7d9bd", "#f7ecbd", "#eaf2b0", "#cdeeae", "#aee8be", "#aee8da",
+    "#aedfea", "#aecdea", "#c2c2ea", "#d8c2ea", "#eec2ea", "#f2c2da", "#f2c2c8", "#f2cec2",
+    "#f2dfc2", "#f2eec2"
+  ];
+
+  // HSL(0-360, %, %) -> hex, para gerar pastéis aleatórios após as 50 fixas.
+  function hslToHex(h, s, l) {
+    s /= 100; l /= 100;
+    const k = n => (n + h / 30) % 12;
+    const a = s * Math.min(l, 1 - l);
+    const f = n => {
+      const c = l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+      return Math.round(255 * c).toString(16).padStart(2, "0");
+    };
+    return "#" + f(0) + f(8) + f(4);
+  }
+
+  function randomPastel(used) {
+    for (let i = 0; i < 300; i++) {
+      const hex = hslToHex(Math.floor(Math.random() * 360), 55 + Math.floor(Math.random() * 30), 82 + Math.floor(Math.random() * 8));
+      if (!used.has(hex)) return hex;
+    }
+    return "#e2e2e2";
+  }
+
+  // Próxima cor automática disponível (não persiste). Primeiro a paleta, depois aleatório.
+  function nextAutoColor() {
+    const used = new Set(Object.values(state.colors || {}));
+    return PASTEL_50.find(c => !used.has(c)) || randomPastel(used);
+  }
+
+  // Cor associada ao NOME. Atribui (e persiste) a próxima cor livre se ainda não tiver.
+  function ensureColor(name) {
+    if (!state.colors) state.colors = {};
+    if (!state.colors[name]) {
+      state.colors[name] = nextAutoColor();
+      saveState();
+    }
+    return state.colors[name];
+  }
+
+  function fmt(totalSec) {
+    const s = Math.max(0, totalSec);
+    const m = Math.floor(s / 60).toString().padStart(2, "0");
+    const r = Math.floor(s % 60).toString().padStart(2, "0");
+    return m + ":" + r;
+  }
+
+  function renderTimer() {
+    timeEl.textContent = fmt(timer.remaining);
+    document.title = fmt(timer.remaining) + " · " + MODES[timer.mode].label;
+  }
+
+  function renderStatus() {
+    pomoCountEl.textContent = "#" + (timer.completedPomos + 1);
+    if (timer.mode === "focus") {
+      const task = currentTask();
+      statusLabel.textContent = task ? ("Focando em: " + task.name) : "Adicione uma tarefa para começar";
+    } else {
+      statusLabel.textContent = MODES[timer.mode].label;
+    }
+  }
+
+  function renderTasks() {
+    taskList.innerHTML = "";
+    const activeTask = currentTask();
+
+    state.tasks.forEach(task => {
+      if (task.id === editingId) {
+        const holder = document.createElement("div");
+        taskList.appendChild(holder);
+        buildForm(holder, task.id);   // form ocupa o lugar do card em edição
+        return;
+      }
+
+      const el = document.createElement("div");
+      el.className = "task" + (task.done ? " done" : "") +
+        (activeTask && activeTask.id === task.id ? " active" : "");
+
+      const dur = task.minutes ? task.minutes : state.settings.focus;
+      const durHtml = task.minutes ? `<b>${dur} min ⏰ *</b>` : `${dur} min ⏰`;
+      el.style.background = ensureColor(task.name);
+      el.setAttribute("draggable", "true");
+      el.dataset.id = task.id;
+      el.innerHTML = `
+        <span class="drag-handle" title="Arraste para reordenar">⠿</span>
+        <button class="check" title="Concluir">${task.done ? "✓" : ""}</button>
+        <div class="task-main" title="Clique para tornar esta a tarefa ativa">
+          <div class="task-name"></div>
+          <div class="task-meta">${task.pomodoros} 🍅 · ${durHtml}</div>
+        </div>
+        <span class="task-badge" title="Pomodoros concluídos">${task.completed || 0} 🍅</span>
+        <div class="task-actions">
+          <button class="icon-btn edit" title="Editar">✏️</button>
+          <button class="icon-btn del" title="Remover">🗑️</button>
+        </div>`;
+      el.querySelector(".task-name").textContent = task.name;
+
+      el.querySelector(".task-main").addEventListener("click", () => setActiveTask(task.id));
+      el.querySelector(".check").addEventListener("click", () => toggleDone(task.id));
+      el.querySelector(".edit").addEventListener("click", () => openForm(task.id));
+      el.querySelector(".del").addEventListener("click", () => removeTask(task.id));
+
+      el.addEventListener("dragstart", () => { dragId = task.id; el.classList.add("dragging"); });
+      el.addEventListener("dragend", () => { dragId = null; renderTasks(); });
+      el.addEventListener("dragover", e => { e.preventDefault(); el.classList.add("drag-over"); });
+      el.addEventListener("dragleave", () => el.classList.remove("drag-over"));
+      el.addEventListener("drop", e => { e.preventDefault(); dropOnTask(task.id); });
+
+      taskList.appendChild(el);
+    });
+  }
+
+  // Gráfico de colunas: pomodoros concluídos, agrupados por NOME de tarefa (somando).
+  // Duas tarefas de mesmo nome viram uma única coluna com a soma dos concluídos.
+  function chartGroups() {
+    const groups = [];              // preserva a ordem de primeira aparição
+    const byName = new Map();
+    state.tasks.forEach(task => {
+      const name = task.name;
+      const val = task.completed || 0;
+      if (byName.has(name)) {
+        byName.get(name).total += val;
+      } else {
+        const g = { name, total: val };
+        byName.set(name, g);
+        groups.push(g);
+      }
+    });
+    return groups;
+  }
+
+  function renderChart() {
+    chartBars.innerHTML = "";
+    const groups = chartGroups();
+    if (groups.length === 0) {
+      chartBars.innerHTML = '<div class="chart-empty">Nenhuma tarefa ainda.</div>';
+      return;
+    }
+    const maxPx = 170;
+    const max = Math.max(1, ...groups.map(g => g.total));
+    const sum = groups.reduce((acc, g) => acc + g.total, 0);
+    groups.forEach((g, i) => {
+      const h = Math.round((g.total / max) * maxPx);
+      const pct = sum > 0 ? Math.round((g.total / sum) * 100) : 0;
+      const col = document.createElement("div");
+      col.className = "chart-col";
+      col.title = g.name;
+      col.innerHTML = `
+        <div class="chart-val">${g.total}<span class="chart-pct">${pct}%</span></div>
+        <div class="chart-bar" style="height:${h}px; background:${ensureColor(g.name)}"></div>
+        <div class="chart-label"></div>`;
+      col.querySelector(".chart-label").textContent = g.name;
+      chartBars.appendChild(col);
+    });
+  }
+
+  // Barra empilhada: proporção do ciclo por cor/nome, ponderada por pomodoros.
+  function renderProportionBar() {
+    const bar = document.getElementById("proportionBar");
+    bar.innerHTML = "";
+
+    const groups = [];
+    const byName = new Map();
+    activeTasks().forEach(t => {
+      if (byName.has(t.name)) byName.get(t.name).pomos += t.pomodoros;
+      else { const g = { name: t.name, pomos: t.pomodoros }; byName.set(t.name, g); groups.push(g); }
+    });
+
+    const total = groups.reduce((acc, g) => acc + g.pomos, 0);
+    if (total === 0) return; // barra vazia -> some via .proportion-bar:empty
+
+    groups.forEach(g => {
+      const pct = (g.pomos / total) * 100;
+      const seg = document.createElement("div");
+      seg.className = "prop-seg";
+      seg.style.width = pct + "%";
+      seg.style.background = ensureColor(g.name);
+      // rótulo aparece ao passar o mouse (:hover) ou ao tocar (classe temporária)
+      const label = document.createElement("span");
+      label.className = "prop-label";
+      label.textContent = g.name + " · " + Math.round(pct) + "%";
+      seg.appendChild(label);
+      seg.addEventListener("click", () => showSegLabel(seg));
+      bar.appendChild(seg);
+    });
+  }
+
+  // Toque/clique: revela o rótulo da fatia por um instante.
+  function showSegLabel(seg) {
+    seg.classList.add("show-label");
+    clearTimeout(seg._labelTimer);
+    seg._labelTimer = setTimeout(() => seg.classList.remove("show-label"), 1800);
+  }
+
+  function showChart() {
+    document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.view === "chart"));
+    timerCard.classList.add("show-chart");
+    renderChart();
+  }
+
+  function hideChart() {
+    timerCard.classList.remove("show-chart");
+  }
+
+  // --------- Clique nas abas ---------
+  // - Aba "Concluídos" (gráfico): só mostra o gráfico; o timer NÃO para.
+  // - Voltar para o modo atual (ex.: Pomodoro estando em Pomodoro): apenas revela
+  //   o timer, sem pausar nem reiniciar.
+  // - Trocar entre Pomodoro/intervalos (mudança real de modo): se houver progresso
+  //   a perder, pede confirmação; senão troca direto.
+  function onTabClick(tab) {
+    if (tab.dataset.view === "chart") { showChart(); return; }
+
+    const mode = tab.dataset.mode;
+    if (mode === timer.mode) {          // voltar ao modo atual: só revela o timer
+      hideChart();
+      applyModeVisuals();
+      return;
+    }
+
+    const emProgresso = timer.running || timer.remaining !== durationFor(timer.mode);
+    if (emProgresso) askSwitch(mode);
+    else switchMode(mode);
+  }
+
+  function switchMode(mode) {
+    hideChart();
+    pause();
+    setMode(mode);
+  }
+
+  // --------- Modal de confirmação de troca de modo ---------
+  const confirmOverlay = document.getElementById("confirmOverlay");
+  const confirmMsg = document.getElementById("confirmMsg");
+  let pendingMode = null;
+
+  function askSwitch(mode) {
+    pendingMode = mode;
+    confirmMsg.textContent =
+      "Você está no meio de um " + MODES[timer.mode].name +
+      ". Trocar para " + MODES[mode].name +
+      " vai interromper e zerar o tempo atual. Deseja continuar?";
+    confirmOverlay.classList.add("open");
+  }
+
+  function confirmSwitch() {
+    confirmOverlay.classList.remove("open");
+    if (pendingMode) switchMode(pendingMode);
+    pendingMode = null;
+  }
+
+  function cancelSwitch() {
+    confirmOverlay.classList.remove("open");
+    pendingMode = null;
+  }
+
+  // Reordenação por arrastar-e-soltar: move o item arrastado para a posição do alvo.
+  let dragId = null;
+  function dropOnTask(targetId) {
+    if (dragId === null || dragId === targetId) return;
+    const from = state.tasks.findIndex(t => t.id === dragId);
+    const to = state.tasks.findIndex(t => t.id === targetId);
+    if (from < 0 || to < 0) return;
+    const [moved] = state.tasks.splice(from, 1);
+    state.tasks.splice(to, 0, moved);
+    dragId = null;
+    saveState();
+    // a ordem muda a sequência do ciclo; recalcula o foco se o timer estiver parado
+    if (!timer.running && timer.mode === "focus") timer.remaining = durationFor("focus");
+    renderAll();
+  }
+
+  function renderAll() {
+    applyModeVisuals();
+    renderTimer();
+    renderStatus();
+    renderTasks();
+    renderChart();
+    renderProportionBar();
+  }
+
+  // ==========================================================================
+  // Ações sobre tarefas
+  // ==========================================================================
+  function toggleDone(id) {
+    const t = state.tasks.find(x => x.id === id);
+    if (t) t.done = !t.done;
+    saveState();
+    // se o modo é foco e a tarefa mudou, recalcula tempo se timer parado
+    if (!timer.running && timer.mode === "focus") timer.remaining = durationFor("focus");
+    renderAll();
+  }
+
+  function removeTask(id) {
+    state.tasks = state.tasks.filter(x => x.id !== id);
+    saveState();
+    if (!timer.running && timer.mode === "focus") timer.remaining = durationFor("focus");
+    renderAll();
+  }
+
+  function clearDone() {
+    state.tasks = state.tasks.filter(x => !x.done);
+    saveState();
+    renderAll();
+  }
+
+  // -------- Formulário inline (adicionar / editar) --------
+  const formSlot = document.getElementById("formSlot");
+  let editingId = null;   // id da tarefa em edição (form aparece no lugar do card)
+
+  // Adicionar: form vai para o slot embaixo da lista.
+  // Editar: marca editingId e o form é desenhado no lugar do card por renderTasks.
+  function openForm(editId) {
+    if (editId) {
+      editingId = editId;
+      formSlot.innerHTML = "";
+      renderTasks();
+    } else {
+      editingId = null;
+      buildForm(formSlot, null);
+    }
+  }
+
+  function buildForm(container, editId) {
+    const editing = editId ? state.tasks.find(t => t.id === editId) : null;
+    container.innerHTML = `
+      <div class="task-form">
+        <input type="text" id="fName" placeholder="No que você vai trabalhar?" />
+        <div class="fields">
+          <div class="field">
+            <label>Pomodoros no ciclo</label>
+            <div class="num"><input type="number" id="fPomos" min="1" max="20" value="1" /></div>
+          </div>
+          <div class="field">
+            <label>Tempo do pomodoro (min)</label>
+            <div class="num"><input type="number" id="fMin" min="1" max="180" placeholder="padrão" /></div>
+            <div class="hint">vazio = usa o padrão (x)</div>
+          </div>
+          <div class="field">
+            <label>Concluídos</label>
+            <div class="num"><input type="number" id="fDone" min="0" max="999" value="0" /></div>
+            <div class="hint">conta sozinho; ajuste se quiser</div>
+          </div>
+          <div class="field">
+            <label>Cor</label>
+            <div class="num"><input type="color" id="fColor" /></div>
+            <div class="hint">cor deste nome</div>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-cancel" id="fCancel">Cancelar</button>
+          <button class="btn btn-save" id="fSave">Salvar</button>
+        </div>
+      </div>`;
+
+    const nameEl = document.getElementById("fName");
+    const pomosEl = document.getElementById("fPomos");
+    const minEl = document.getElementById("fMin");
+    const doneEl = document.getElementById("fDone");
+    const colorEl = document.getElementById("fColor");
+
+    // cor mostrada: a do nome (se já editando) ou a próxima cor automática livre
+    colorEl.value = editing ? ensureColor(editing.name) : nextAutoColor();
+    colorEl.dataset.touched = "";
+    colorEl.addEventListener("input", () => { colorEl.dataset.touched = "1"; });
+
+    if (editing) {
+      nameEl.value = editing.name;
+      pomosEl.value = editing.pomodoros;
+      minEl.value = editing.minutes || "";
+      doneEl.value = editing.completed || 0;
+    }
+    nameEl.focus();
+
+    const submit = () => saveForm(editId, nameEl, pomosEl, minEl, doneEl, colorEl);
+    document.getElementById("fCancel").onclick = closeForm;
+    document.getElementById("fSave").onclick = submit;
+    nameEl.addEventListener("keydown", e => { if (e.key === "Enter") submit(); });
+  }
+
+  function closeForm() {
+    editingId = null;
+    formSlot.innerHTML = "";
+    renderTasks();
+  }
+
+  function saveForm(editId, nameEl, pomosEl, minEl, doneEl, colorEl) {
+    const name = nameEl.value.trim() || "Sem nome";
+    const pomodoros = clampInt(pomosEl.value, 1, 20, 1);
+    const minutes = minEl.value.trim() === "" ? null : clampInt(minEl.value, 1, 180, state.settings.focus);
+    const completed = clampInt(doneEl.value, 0, 999, 0);
+
+    ensureColor(name);                                     // garante cor automática do nome
+    if (colorEl.dataset.touched) state.colors[name] = colorEl.value; // override manual
+
+    if (editId) {
+      const t = state.tasks.find(x => x.id === editId);
+      Object.assign(t, { name, pomodoros, minutes, completed });
+    } else {
+      state.tasks.push({ id: uid(), name, minutes, pomodoros, done: false, completed });
+    }
+    saveState();
+    editingId = null;
+    formSlot.innerHTML = "";
+    if (!timer.running && timer.mode === "focus") timer.remaining = durationFor("focus");
+    renderAll();
+  }
+
+  function clampInt(v, min, max, fallback) {
+    const n = parseInt(v, 10);
+    if (isNaN(n)) return fallback;
+    return Math.min(max, Math.max(min, n));
+  }
+
+  // ==========================================================================
+  // Configurações (modal)
+  // ==========================================================================
+  const overlay = document.getElementById("settingsOverlay");
+  const cfg = {
+    focus: document.getElementById("cfgFocus"),
+    short: document.getElementById("cfgShort"),
+    long: document.getElementById("cfgLong"),
+    interval: document.getElementById("cfgInterval"),
+    autoBreak: document.getElementById("cfgAutoBreak"),
+    autoPomo: document.getElementById("cfgAutoPomo"),
+    sound: document.getElementById("cfgSound"),
+    tick: document.getElementById("cfgTick"),
+    tickSound: document.getElementById("cfgTickSound"),
+    tickVolume: document.getElementById("cfgTickVolume"),
+    tickVolOut: document.getElementById("cfgTickVolOut"),
+    alarmSound: document.getElementById("cfgAlarmSound"),
+    alarmVolume: document.getElementById("cfgAlarmVolume"),
+    alarmVolOut: document.getElementById("cfgAlarmVolOut"),
+  };
+
+  function openSettings() {
+    const s = state.settings;
+    cfg.focus.value = s.focus;
+    cfg.short.value = s.short;
+    cfg.long.value = s.long;
+    cfg.interval.value = s.interval;
+    cfg.autoBreak.checked = s.autoBreak;
+    cfg.autoPomo.checked = s.autoPomo;
+    cfg.sound.checked = s.sound;
+    cfg.tick.checked = s.tick;
+    cfg.tickSound.value = s.tickSound;
+    if (!cfg.tickSound.value) cfg.tickSound.value = firstKey(TICK_SOUNDS);   // migra ids antigos
+    cfg.tickVolume.value = s.tickVolume;
+    cfg.alarmSound.value = s.alarmSound;
+    if (!cfg.alarmSound.value) cfg.alarmSound.value = firstKey(ALARM_SOUNDS);
+    cfg.alarmVolume.value = s.alarmVolume;
+    syncVolOutputs();
+    overlay.classList.add("open");
+  }
+
+  function syncVolOutputs() {
+    cfg.tickVolOut.textContent = cfg.tickVolume.value + "%";
+    cfg.alarmVolOut.textContent = cfg.alarmVolume.value + "%";
+  }
+
+  function closeSettings() { stopPreview(); overlay.classList.remove("open"); }
+
+  function saveSettings() {
+    const s = state.settings;
+    s.focus = clampInt(cfg.focus.value, 1, 180, 25);
+    s.short = clampInt(cfg.short.value, 1, 120, 5);
+    s.long = clampInt(cfg.long.value, 1, 180, 15);
+    s.interval = clampInt(cfg.interval.value, 1, 12, 4);
+    s.autoBreak = cfg.autoBreak.checked;
+    s.autoPomo = cfg.autoPomo.checked;
+    s.sound = cfg.sound.checked;
+    s.tick = cfg.tick.checked;
+    s.tickSound = cfg.tickSound.value;
+    s.tickVolume = clampInt(cfg.tickVolume.value, 0, 100, 45);
+    s.alarmSound = cfg.alarmSound.value;
+    s.alarmVolume = clampInt(cfg.alarmVolume.value, 0, 100, 70);
+    saveState();
+    if (!timer.running) timer.remaining = durationFor(timer.mode);
+    refreshTick(); // aplica novo som/volume do tic-tac se já estiver rodando
+    closeSettings();
+    renderAll();
+  }
+
+  // ==========================================================================
+  // Exportar / Importar sessão (JSON) — configurações + tarefas + estado do timer
+  // ==========================================================================
+  function exportJSON() {
+    const data = {
+      app: "pomodoro",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      settings: state.settings,
+      tasks: state.tasks,
+      colors: state.colors,
+      timer: {
+        mode: timer.mode,
+        remaining: timer.remaining,
+        completedPomos: timer.completedPomos,
+        cursor: timer.cursor,
+      },
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "pomodoro-sessao-" + stamp + ".json";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function importJSON(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      let data;
+      try { data = JSON.parse(reader.result); }
+      catch (e) { alert("Arquivo inválido: não é um JSON válido."); return; }
+      applyImport(data);
+    };
+    reader.readAsText(file);
+  }
+
+  function normalizeTask(t) {
+    return {
+      id: (t && t.id) ? String(t.id) : uid(),
+      name: (t && typeof t.name === "string") ? t.name : "Sem nome",
+      minutes: (t && t.minutes) ? clampInt(t.minutes, 1, 180, state.settings.focus) : null,
+      pomodoros: clampInt(t && t.pomodoros, 1, 20, 1),
+      done: !!(t && t.done),
+      completed: nonNegInt(t && t.completed),
+    };
+  }
+
+  function nonNegInt(v) {
+    const n = parseInt(v, 10);
+    return (isNaN(n) || n < 0) ? 0 : n;
+  }
+
+  function applyImport(data) {
+    if (!data || typeof data !== "object" || (!data.settings && !Array.isArray(data.tasks))) {
+      alert("Arquivo inválido: não parece uma sessão de Pomodoro.");
+      return;
+    }
+    pause();
+
+    if (data.settings) state.settings = { ...defaultSettings, ...data.settings };
+    if (Array.isArray(data.tasks)) state.tasks = data.tasks.map(normalizeTask);
+    state.colors = (data.colors && typeof data.colors === "object") ? data.colors : {};
+
+    const t = data.timer || {};
+    timer.mode = ["focus", "short", "long"].includes(t.mode) ? t.mode : "focus";
+    timer.completedPomos = nonNegInt(t.completedPomos);
+    timer.cursor = nonNegInt(t.cursor);
+    timer.remaining = (typeof t.remaining === "number" && t.remaining > 0)
+      ? t.remaining : durationFor(timer.mode);
+
+    saveState();
+    closeSettings();
+    setMode(timer.mode, { resetTime: false });
+  }
+
+  // ==========================================================================
+  // Som (áudios de stock em domínio público / CC0, na pasta sounds/)
+  // --------------------------------------------------------------------------
+  // Tic-tac: gravação real tocada em LOOP durante a contagem.
+  // Alarme: som curto tocado UMA vez ao fim de cada fase.
+  // Fontes (Wikimedia Commons): tick-clock/tick-alarmclock/alarm-siren = PD;
+  // alarm-beep/alarm-chime = CC0 — ver sounds/CREDITS.txt.
+  // ==========================================================================
+  const SOUND_DIR = "sounds/";
+
+  const TICK_SOUNDS = {
+    clock:      { name: "Relógio de parede",  file: "tick-clock.ogg" },
+    alarmclock: { name: "Despertador antigo", file: "tick-alarmclock.ogg" },
+    metronome:  { name: "Metrônomo (60 bpm)", file: "tick-metronome.ogg" },
+    click50:    { name: "Click track (50 bpm)", file: "tick-click50.ogg" },
+    ticking:    { name: "Relógio (freesound)", file: "tick-ticking.mp3" },
+  };
+  const ALARM_SOUNDS = {
+    beep:  { name: "Bipe alegre",  file: "alarm-beep.ogg" },
+    chime: { name: "Sino (chime)", file: "alarm-chime.wav" },
+    siren: { name: "Sirene",       file: "alarm-siren.ogg" },
+    notification: { name: "Notificação", file: "alarm-notification.mp3" },
+  };
+
+  const firstKey = obj => Object.keys(obj)[0];
+  const tickDef  = () => TICK_SOUNDS[state.settings.tickSound]   || TICK_SOUNDS[firstKey(TICK_SOUNDS)];
+  const alarmDef = () => ALARM_SOUNDS[state.settings.alarmSound] || ALARM_SOUNDS[firstKey(ALARM_SOUNDS)];
+
+  // Converte volume 0..100 do usuário para 0..1.
+  function vol(x) {
+    const n = Number(x);
+    return isNaN(n) ? 0 : Math.max(0, Math.min(1, n / 100));
+  }
+
+  const alarmAudio = new Audio();  // alarme (uma vez)
+  const previewAudio = new Audio(); // prévia nas configurações
+
+  // Tic-tac em loop "gapless": dois <audio> alternados (ping-pong).
+  // O loop nativo do <audio> deixa uma pausa ao reiniciar (seek p/ zero + reinício
+  // do decodificador). Aqui começamos o próximo elemento um instante ANTES de o
+  // atual terminar, cobrindo a latência do play() sem silêncio na costura.
+  let tickPool = [];
+  let tickTimer = null;
+  let tickActive = false;
+  const TICK_LEAD = 0.12; // segundos de sobreposição na emenda
+
+  function startTick() {
+    if (!state.settings.tick) return;
+    const v = vol(state.settings.tickVolume);
+    if (v <= 0) return;
+    stopTick();
+    const src = SOUND_DIR + tickDef().file;
+    tickPool = [new Audio(src), new Audio(src)];
+    tickPool.forEach(a => { a.volume = v; a.preload = "auto"; });
+    tickActive = true;
+    playTickCycle(0);
+  }
+
+  function playTickCycle(i) {
+    if (!tickActive) return;
+    const a = tickPool[i];
+    a.currentTime = 0;
+    a.play().catch(() => {});
+    const schedule = () => {
+      if (!tickActive) return;
+      const dur = a.duration;
+      const waitMs = ((isFinite(dur) && dur > TICK_LEAD) ? dur - TICK_LEAD : 1) * 1000;
+      tickTimer = setTimeout(() => playTickCycle(i ^ 1), waitMs); // alterna 0<->1
+    };
+    if (isFinite(a.duration) && a.duration > 0) schedule();
+    else a.addEventListener("loadedmetadata", schedule, { once: true });
+  }
+
+  function stopTick() {
+    tickActive = false;
+    clearTimeout(tickTimer);
+    tickPool.forEach(a => { try { a.pause(); } catch (e) {} });
+    tickPool = [];
+  }
+
+  function refreshTick() { if (timer.running) { stopTick(); startTick(); } }
+
+  // Alarme ao terminar cada fase.
+  function playAlarm() {
+    if (!state.settings.sound) return;
+    const v = vol(state.settings.alarmVolume);
+    if (v <= 0) return;
+    alarmAudio.src = SOUND_DIR + alarmDef().file;
+    alarmAudio.volume = v;
+    alarmAudio.currentTime = 0;
+    alarmAudio.play().catch(() => {});
+  }
+
+  // Prévia: usa os valores do formulário (ainda não salvos). Corta em maxMs.
+  let previewTimer = null;
+  function preview(def, volValue, maxMs) {
+    clearTimeout(previewTimer);
+    previewAudio.pause();
+    previewAudio.src = SOUND_DIR + def.file;
+    previewAudio.volume = vol(volValue);
+    previewAudio.currentTime = 0;
+    previewAudio.play().catch(() => {});
+    previewTimer = setTimeout(() => previewAudio.pause(), maxMs);
+  }
+  function previewTick() {
+    preview(TICK_SOUNDS[cfg.tickSound.value] || tickDef(), cfg.tickVolume.value, 3500);
+  }
+  function previewAlarm() {
+    preview(ALARM_SOUNDS[cfg.alarmSound.value] || alarmDef(), cfg.alarmVolume.value, 5000);
+  }
+  function stopPreview() { clearTimeout(previewTimer); previewAudio.pause(); }
+
+  // Preenche os <select> de sons a partir das bibliotecas (uma vez, no boot).
+  function fillSoundOptions() {
+    const fill = (sel, lib) => {
+      Object.entries(lib).forEach(([id, s]) => {
+        const o = document.createElement("option");
+        o.value = id; o.textContent = s.name;
+        sel.appendChild(o);
+      });
+    };
+    fill(cfg.tickSound, TICK_SOUNDS);
+    fill(cfg.alarmSound, ALARM_SOUNDS);
+  }
+
+  // ==========================================================================
+  // Ligações de eventos
+  // ==========================================================================
+  startBtn.addEventListener("click", toggle);
+
+  document.querySelectorAll(".tab").forEach(tab => {
+    tab.addEventListener("click", () => onTabClick(tab));
+  });
+
+  document.getElementById("addTaskBtn").addEventListener("click", () => openForm(null));
+  document.getElementById("clearDone").addEventListener("click", clearDone);
+  document.getElementById("openSettings").addEventListener("click", openSettings);
+  document.getElementById("closeSettings").addEventListener("click", closeSettings);
+  document.getElementById("saveSettings").addEventListener("click", saveSettings);
+  overlay.addEventListener("click", e => { if (e.target === overlay) closeSettings(); });
+
+  document.getElementById("confirmOk").addEventListener("click", confirmSwitch);
+  document.getElementById("confirmCancel").addEventListener("click", cancelSwitch);
+  document.getElementById("confirmClose").addEventListener("click", cancelSwitch);
+  confirmOverlay.addEventListener("click", e => { if (e.target === confirmOverlay) cancelSwitch(); });
+
+  document.getElementById("previewTick").addEventListener("click", previewTick);
+  document.getElementById("previewAlarm").addEventListener("click", previewAlarm);
+  cfg.tickVolume.addEventListener("input", syncVolOutputs);
+  cfg.alarmVolume.addEventListener("input", syncVolOutputs);
+
+  document.getElementById("exportBtn").addEventListener("click", exportJSON);
+  const importFile = document.getElementById("importFile");
+  document.getElementById("importBtn").addEventListener("click", () => importFile.click());
+  importFile.addEventListener("change", e => {
+    const file = e.target.files[0];
+    if (file) importJSON(file);
+    e.target.value = ""; // permite reimportar o mesmo arquivo depois
+  });
+
+  document.addEventListener("keydown", e => {
+    if (e.code === "Space" && document.activeElement.tagName !== "INPUT") {
+      e.preventDefault();
+      toggle();
+    }
+  });
+
+  // ==========================================================================
+  // Boot
+  // ==========================================================================
+  fillSoundOptions();
+  timer.remaining = durationFor("focus");
+  renderAll();
+  </script>
+</body>
+</html>
