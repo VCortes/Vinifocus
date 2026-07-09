@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Pomodoro</title>
+  <title>Pomodoro por Proporção</title>
   <style>
     /* ---------- Reset básico ---------- */
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -128,10 +128,98 @@
     }
     .chart-empty { opacity: 0.8; font-size: 14px; padding: 40px 0; }
 
+    /* seletor de faixa de tempo do gráfico */
+    .chart-range { font-size: 13px; font-weight: 600; opacity: 0.95; }
+    .chart-range input, .chart-range select {
+      font: inherit; font-size: 13px; font-weight: 700; color: #fff;
+      background: rgba(0, 0, 0, 0.18); border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 4px; padding: 2px 4px;
+    }
+    .chart-range input { width: 44px; text-align: center; }
+    .chart-range input:disabled { opacity: 0.35; }
+    .chart-range select { cursor: pointer; }
+    .chart-range option { color: #333; }        /* lista do dropdown (fundo claro) */
+    .chart-total { display: block; font-size: 12px; font-weight: 600; opacity: 0.75; margin-top: 4px; }
+
+    /* ---------- Vista de histórico (log de pomodoros) ---------- */
+    .log-view { display: none; padding: 8px 14px 6px; text-align: left; }
+    .timer-card.show-log .time,
+    .timer-card.show-log .start-btn { display: none; }
+    .timer-card.show-log .log-view { display: block; }
+    .log-view .chart-title { display: flex; align-items: center; gap: 8px; }
+    .log-count { font-weight: 600; opacity: 0.7; font-size: 12px; }
+    .log-clear {
+      margin-left: auto; background: rgba(0, 0, 0, 0.18); color: #fff;
+      font-weight: 700; font-size: 12px; padding: 4px 10px; border-radius: 4px;
+    }
+    .log-clear:hover { background: rgba(0, 0, 0, 0.3); }
+    .log-list {
+      max-height: 320px; overflow-y: auto; margin-top: 4px; padding-right: 4px;
+      scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.45) transparent;
+    }
+    .log-list::-webkit-scrollbar { width: 8px; }
+    .log-list::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.45); border-radius: 4px; }
+    .log-day {
+      position: sticky; top: 0; background: var(--bg); z-index: 1;
+      font-size: 12px; font-weight: 800; opacity: 0.9;
+      text-transform: uppercase; letter-spacing: 0.5px; padding: 8px 2px 4px;
+    }
+    .log-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 7px 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.14); font-size: 14px;
+    }
+    .log-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15); }
+    .log-time { font-variant-numeric: tabular-nums; font-weight: 700; opacity: 0.9; width: 44px; flex: none; }
+    .log-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .log-min { flex: none; font-weight: 700; opacity: 0.85; font-size: 13px; }
+    /* evento de ajuste de proporções no histórico */
+    .log-prop { align-items: flex-start; }
+    .log-prop-body { flex: 1; min-width: 0; }
+    .log-prop-head { font-weight: 800; font-size: 13px; opacity: 0.95; margin-bottom: 5px; }
+    .log-chips { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+    .log-chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      background: rgba(0, 0, 0, 0.16); border-radius: 20px; padding: 2px 8px;
+      font-size: 12px; white-space: nowrap;
+    }
+    .log-chip-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+    .log-chip b { font-weight: 800; }
+
     /* ---------- Indicador de foco atual ---------- */
     .status { text-align: center; margin-bottom: 24px; min-height: 24px; }
     .status .count { opacity: 0.7; font-size: 14px; font-weight: 600; }
     .status .label { font-size: 18px; font-weight: 500; margin-top: 2px; }
+
+    /* ---------- Fila "A seguir" (tarefa atual + próximas previstas) ---------- */
+    .queue { margin: 0 0 22px; }
+    .queue-head { font-size: 12px; font-weight: 700; opacity: 0.7; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; padding-left: 2px; }
+    .queue-strip {
+      display: flex; align-items: center; gap: 6px; overflow-x: auto; padding: 10px 2px;
+      scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.4) transparent;
+    }
+    .queue-strip::-webkit-scrollbar { height: 7px; }
+    .queue-strip::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.4); border-radius: 4px; }
+    .q-pill {
+      flex: none; min-width: 88px; max-width: 150px;
+      background: var(--c, #fff); color: #2b2b2b;
+      border-radius: 10px; padding: 9px 12px; text-align: center;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.12); opacity: 0.7;
+      transition: opacity 0.2s, transform 0.2s, box-shadow 0.2s;
+    }
+    .q-pill.current {
+      opacity: 1; transform: translateY(-2px);
+      box-shadow: 0 5px 12px rgba(0, 0, 0, 0.22); outline: 2px solid rgba(255, 255, 255, 0.9);
+    }
+    .q-pill:not(.current) { cursor: pointer; }
+    .q-pill:not(.current):hover { opacity: 1; transform: translateY(-1px); box-shadow: 0 4px 9px rgba(0, 0, 0, 0.2); }
+    .q-name { font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .q-time { font-size: 12px; font-weight: 700; opacity: 0.72; margin-top: 3px; font-variant-numeric: tabular-nums; }
+    .q-arrow { flex: none; opacity: 0.5; font-weight: 800; }
+    .q-more {
+      flex: none; background: rgba(255, 255, 255, 0.18); color: #fff;
+      border-radius: 10px; padding: 10px 12px; font-weight: 800; font-size: 13px; white-space: nowrap;
+    }
+    .q-more:hover { background: rgba(255, 255, 255, 0.3); }
 
     /* ---------- Lista de tarefas ---------- */
     .tasks-head {
@@ -292,6 +380,65 @@
     }
     .data-btn:hover { background: #ececec; }
 
+    /* ---------- Editor visual de proporções ---------- */
+    .modal.pe-modal { max-width: 540px; }
+    .pe-body { padding: 16px 20px 8px; }
+    .pe-hint { font-size: 12px; color: #999; margin: 0 0 8px; }
+    /* medidor 100%: empilha as fatias das tarefas e mostra o vazio a preencher */
+    .pe-meter {
+      display: flex; height: 30px; border-radius: 8px; overflow: hidden;
+      margin: 4px 0 6px; background: #ececec; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+      transition: box-shadow 0.15s;
+    }
+    .pe-meter.over { box-shadow: inset 0 0 0 2px #c0392b; }
+    .pe-mseg { flex: 0 0 0; }               /* largura = flex-grow (via JS) */
+    .pe-mgap {
+      flex: 0 0 0;
+      background: repeating-linear-gradient(45deg, #e6e6e6, #e6e6e6 6px, #dcdcdc 6px, #dcdcdc 12px);
+    }
+
+    .pe-rows { display: flex; flex-direction: column; gap: 8px; }
+    .pe-row { display: flex; align-items: center; gap: 10px; }
+    .pe-color {
+      width: 24px; height: 24px; border-radius: 50%; border: none; padding: 0;
+      flex: none; cursor: pointer; background: transparent;
+    }
+    .pe-color::-webkit-color-swatch-wrapper { padding: 0; }
+    .pe-color::-webkit-color-swatch { border: 1px solid rgba(0, 0, 0, 0.15); border-radius: 50%; }
+    .pe-color::-moz-color-swatch { border: 1px solid rgba(0, 0, 0, 0.15); border-radius: 50%; }
+    .pe-name {
+      flex: 1 1 90px; min-width: 56px; border: 1px solid transparent; background: #f4f4f4;
+      border-radius: 6px; padding: 7px 9px; font-size: 14px; font-weight: 700; color: #333;
+    }
+    .pe-name:focus { outline: none; border-color: #bbb; background: #fff; }
+    .pe-track {
+      position: relative; flex: 2 1 130px; min-width: 90px; height: 22px;
+      background: #eee; border-radius: 6px; overflow: hidden; cursor: ew-resize;
+      touch-action: none; user-select: none; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+    }
+    .pe-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 6px 0 0 6px; }
+    .pe-grip {
+      position: absolute; top: 0; bottom: 0; left: 0; width: 3px; transform: translateX(-1px);
+      background: rgba(0, 0, 0, 0.5); pointer-events: none;
+    }
+    .pe-track:hover .pe-grip, .pe-track.drag .pe-grip { background: rgba(0, 0, 0, 0.82); }
+    .pe-pct {
+      width: 56px; flex: none; border: 1px solid #ddd; background: #f6f6f6; border-radius: 6px;
+      padding: 6px; font-size: 14px; font-weight: 800; color: #333; text-align: center;
+    }
+    .pe-del { flex: none; background: transparent; color: #bbb; font-size: 16px; width: 30px; height: 30px; border-radius: 6px; }
+    .pe-del:hover { background: #f3f3f3; color: #c0392b; }
+    .pe-add {
+      margin-top: 14px; width: 100%; background: #f4f4f4; border: 2px dashed #ccc;
+      color: #555; font-weight: 700; font-size: 14px; padding: 12px; border-radius: 8px;
+    }
+    .pe-add:hover { background: #ececec; }
+    .pe-total { font-weight: 700; font-size: 13px; margin-right: auto; }
+    .pe-total.ok { color: #1e7e34; }
+    .pe-total.under { color: #b8860b; }
+    .pe-total.over { color: #c0392b; }
+    .btn-save:disabled { opacity: 0.45; cursor: not-allowed; }
+
     @media (max-width: 420px) {
       .time { font-size: 88px; }
       .brand { font-size: 17px; }
@@ -301,7 +448,7 @@
 <body>
   <div class="wrap">
     <header>
-      <div class="brand"><span class="dot">🍅</span> Pomodoro</div>
+      <div class="brand"><span class="dot">🍅</span> Pomodoro · Proporção</div>
       <div class="header-btns">
         <button class="ghost-btn" id="openSettings">⚙️ Configurações</button>
       </div>
@@ -314,12 +461,27 @@
         <button class="tab" data-mode="short">Intervalo Curto</button>
         <button class="tab" data-mode="long">Intervalo Longo</button>
         <button class="tab" data-view="chart">📊 Concluídos</button>
+        <button class="tab" data-view="log">🗒️ Histórico</button>
       </div>
       <div class="time" id="time">25:00</div>
       <button class="start-btn" id="startBtn">Iniciar</button>
       <div class="chart-view" id="chartView">
-        <div class="chart-title">Pomodoros concluídos por tarefa</div>
+        <div class="chart-title">Concluídos <span class="chart-range">· últimos
+          <input type="number" id="chartRangeN" min="1" max="999" />
+          <select id="chartRangeUnit">
+            <option value="days">dias</option>
+            <option value="weeks">semanas</option>
+            <option value="months">meses</option>
+            <option value="all">tudo</option>
+          </select></span>
+          <span class="chart-total" id="chartTotal"></span>
+        </div>
         <div class="chart-bars" id="chartBars"></div>
+      </div>
+      <div class="log-view" id="logView">
+        <div class="chart-title">🗒️ Histórico <span class="log-count" id="logCount"></span>
+          <button class="log-clear" id="clearLog">Limpar</button></div>
+        <div class="log-list" id="logList"></div>
       </div>
     </section>
 
@@ -328,10 +490,19 @@
       <div class="label" id="statusLabel">Hora de focar!</div>
     </div>
 
+    <!-- Fila "A seguir": tarefa atual + próximas previstas pelo balanceador -->
+    <div class="queue" id="queue">
+      <div class="queue-head">A seguir</div>
+      <div class="queue-strip" id="queueStrip"></div>
+    </div>
+
     <!-- Tarefas -->
     <div class="tasks-head">
       <h2>Tarefas</h2>
-      <button class="ghost-btn" id="clearDone">Limpar concluídas</button>
+      <div class="header-btns">
+        <button class="ghost-btn" id="openPropEditor">⚖️ Proporções</button>
+        <button class="ghost-btn" id="clearDone">Limpar concluídas</button>
+      </div>
     </div>
     <div class="proportion-bar" id="proportionBar"></div>
     <div id="taskList"></div>
@@ -435,13 +606,31 @@
     </div>
   </div>
 
+  <!-- Modal: editor visual de proporções -->
+  <div class="overlay" id="propOverlay">
+    <div class="modal pe-modal">
+      <div class="modal-head">Distribuir proporções <button class="x" id="propClose">✕</button></div>
+      <div class="pe-body">
+        <p class="pe-hint">Ajuste a barra de cada tarefa arrastando a ponta. Encha o medidor até <b>100%</b> (sem sobra nem falta) para poder salvar.</p>
+        <div class="pe-meter" id="peMeter"></div>
+        <div class="pe-rows" id="peRows"></div>
+        <button class="pe-add" id="peAdd">➕ Adicionar tarefa</button>
+      </div>
+      <div class="modal-foot">
+        <span class="pe-total under" id="peTotal">—</span>
+        <button class="btn btn-cancel" id="propCancel">Cancelar</button>
+        <button class="btn btn-save" id="propSave">Salvar</button>
+      </div>
+    </div>
+  </div>
+
   <script>
   "use strict";
 
   // ==========================================================================
   // Estado e persistência
   // ==========================================================================
-  const STORE_KEY = "pomodoro-state-v1";
+  const STORE_KEY = "pomodoro2-proportion-state-v1";
 
   const defaultSettings = {
     focus: 25,        // x - duração do pomodoro
@@ -456,6 +645,8 @@
     tickVolume: 45,       // 0..100
     alarmSound: "beep",   // som do alarme (arquivo em sounds/)
     alarmVolume: 70,      // 0..100
+    chartRangeN: 7,       // faixa do gráfico "Concluídos": quantidade...
+    chartRangeUnit: "days", // ...e unidade (days | weeks | months | all)
   };
 
   const MODES = {
@@ -475,20 +666,37 @@
           settings: { ...defaultSettings, ...(parsed.settings || {}) },
           tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
           colors: (parsed.colors && typeof parsed.colors === "object") ? parsed.colors : {},
+          log: Array.isArray(parsed.log) ? parsed.log : [],
+          ledger: normalizeLedger(parsed.ledger),
         };
       }
     } catch (e) { /* estado corrompido: recomeça limpo */ }
-    return { settings: { ...defaultSettings }, tasks: seedTasks(), colors: {} };
+    return { settings: { ...defaultSettings }, tasks: seedTasks(), colors: {}, log: [], ledger: normalizeLedger(null) };
   }
 
   function seedTasks() {
+    // Exemplo do usuário: cada tarefa ocupa uma proporção (peso) do tempo.
     return [
-      { id: uid(), name: "Tarefa A", minutes: null, pomodoros: 3, done: false, completed: 0 },
-      { id: uid(), name: "Tarefa B", minutes: null, pomodoros: 2, done: false, completed: 0 },
+      { id: uid(), name: "ClipTok",          minutes: null, weight: 30, done: false },
+      { id: uid(), name: "Pratika",          minutes: null, weight: 30, done: false },
+      { id: uid(), name: "Concurso",         minutes: null, weight: 27, done: false },
+      { id: uid(), name: "Livro",            minutes: null, weight: 7,  done: false },
+      { id: uid(), name: "NutriElianeCunha", minutes: null, weight: 6,  done: false },
     ];
   }
 
+  // Saneia o ledger persistido (saldo por tarefa + foco atual + contagem de focos).
+  function normalizeLedger(l) {
+    return {
+      cw: (l && l.cw && typeof l.cw === "object") ? l.cw : {},
+      currentId: (l && l.currentId) ? String(l.currentId) : null,
+      completedPomos: (Number(l && l.completedPomos) > 0) ? Math.floor(Number(l.completedPomos)) : 0,
+    };
+  }
+
   function saveState() {
+    // espelha o ledger (saldo/atual/contagem) para sobreviver ao recarregar a página
+    state.ledger = { cw: timer.cw, currentId: timer.currentId, completedPomos: timer.completedPomos };
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
   }
 
@@ -499,54 +707,93 @@
   }
 
   // ==========================================================================
-  // Motor do ciclo (a parte central)
+  // Motor do ciclo — Smooth Weighted Round-Robin (distribuição por proporção)
   // --------------------------------------------------------------------------
-  // A lista de tarefas ativas vira uma sequência de foco que se repete.
-  // Ex.: A(3), B(2) -> [A, A, A, B, B] -> repete infinitamente.
+  // Cada tarefa tem um PESO (a proporção que o usuário quer). Em vez de expandir
+  // uma sequência em blocos, elegemos o próximo foco pela regra do "saldo":
+  //   1. a cada foco, TODA tarefa ativa ganha crédito igual ao seu peso;
+  //   2. a de MAIOR saldo é escolhida e paga a diária cheia (menos a soma W).
+  // O saldo é, na prática, a dívida (o que a tarefa deveria ter recebido menos
+  // o que já recebeu), então a mais "esquecida" fura a fila — ninguém passa fome
+  // e, no longo prazo, cada tarefa ocupa exatamente a sua proporção do tempo.
+  //
   // Duas contagens SEPARADAS, com papéis distintos:
   //  - completedPomos: quantos focos já terminaram (decide o intervalo longo).
-  //  - cursor: posição na sequência (qual tarefa é a atual). O clique numa
-  //    tarefa reposiciona o cursor sem afetar a contagem do intervalo longo.
+  //  - cw / currentId: o estado do balanceador (saldo por tarefa + foco atual).
   // ==========================================================================
   const timer = {
     mode: "focus",         // focus | short | long
     remaining: 0,          // segundos restantes
     running: false,
     tickId: null,
-    completedPomos: 0,     // quantos focos já foram concluídos no total
-    cursor: 0,             // posição na sequência de foco (tarefa atual)
+    completedPomos: state.ledger.completedPomos,  // restaurado do ledger persistido
+    cw: state.ledger.cw,                           // saldo (current weight) por id de tarefa
+    currentId: state.ledger.currentId,             // id da tarefa do foco atual/próximo
   };
 
+  // Peso (proporção) de uma tarefa. Sempre >= 0.
+  function weightOf(t) {
+    const w = Number(t.weight);
+    return (isNaN(w) || w < 0) ? 0 : w;
+  }
+
   function activeTasks() {
-    return state.tasks.filter(t => !t.done && t.pomodoros > 0);
+    return state.tasks.filter(t => !t.done && weightOf(t) > 0);
   }
 
-  // Sequência de foco expandida: [taskId repetido pomodoros vezes, ...]
-  function focusSequence() {
-    const seq = [];
-    for (const t of activeTasks()) {
-      for (let i = 0; i < t.pomodoros; i++) seq.push(t.id);
+  // Soma dos pesos ativos (o "W" que cada escolhido paga).
+  function totalWeight() {
+    return activeTasks().reduce((s, t) => s + weightOf(t), 0);
+  }
+
+  // Um passo do balanceador: credita todo mundo, escolhe o maior saldo, cobra W.
+  // Empate -> primeira tarefa na ordem da lista (determinístico).
+  function advance() {
+    const act = activeTasks();
+    if (act.length === 0) { timer.currentId = null; return null; }
+    const W = totalWeight();
+    let best = null;
+    for (const t of act) {
+      const saldo = (timer.cw[t.id] || 0) + weightOf(t);
+      timer.cw[t.id] = saldo;
+      if (best === null || saldo > timer.cw[best.id]) best = t;
     }
-    return seq;
+    timer.cw[best.id] -= W;
+    timer.currentId = best.id;
+    return best;
   }
 
-  // Qual tarefa corresponde ao foco atual (apontada pelo cursor).
+  // Qual tarefa corresponde ao foco atual (a eleita por advance()).
   function currentTask() {
-    const seq = focusSequence();
-    if (seq.length === 0) return null;
-    const taskId = seq[timer.cursor % seq.length];
-    return state.tasks.find(t => t.id === taskId) || null;
+    if (!timer.currentId) return null;
+    return activeTasks().find(t => t.id === timer.currentId) || null;
   }
 
-  // Clicar numa tarefa a torna a ativa: move o cursor para ela e o ciclo
-  // continua a partir dali. Só vale para tarefas ativas (não concluídas).
+  // Garante um foco atual válido. Se o atual saiu (concluído/removido) ou nunca
+  // foi eleito, dá um passo no balanceador para escolher o próximo.
+  function ensureCurrent() {
+    const act = activeTasks();
+    if (act.length === 0) { timer.currentId = null; return; }
+    if (timer.currentId && act.some(t => t.id === timer.currentId)) return;
+    advance();
+  }
+
+  // Clicar numa tarefa a torna o foco atual AGORA (override manual do slot).
+  // Não mexe nos saldos: quando este foco terminar, advance() retoma o ciclo
+  // natural. Só vale para tarefas ativas (não concluídas).
+  // TROCA JUSTA: rodar 'id' no lugar do atual mantém as proporções — estorna o
+  // que seria focado (+W, volta a ser devido e é remarcado) e cobra o novo (-W).
+  // Assim a cobrança acompanha o que de fato roda, sem desviar o ciclo.
   function setActiveTask(id) {
-    const seq = focusSequence();
-    const idx = seq.indexOf(id);
-    if (idx < 0) return;                              // concluída / sem pomodoros
-    if (seq[timer.cursor % seq.length] === id) return; // já é a ativa: nada a fazer
-    timer.cursor = idx;
-    if (timer.mode === "focus") timer.remaining = durationFor("focus"); // adota o tempo dela
+    if (!activeTasks().some(t => t.id === id)) return;
+    const prev = timer.currentId;
+    if (prev === id) return;                                  // já é a ativa
+    const W = totalWeight();
+    if (prev != null) timer.cw[prev] = (timer.cw[prev] || 0) + W;  // estorna o anterior
+    timer.cw[id] = (timer.cw[id] || 0) - W;                        // cobra o escolhido
+    timer.currentId = id;
+    saveState();                                             // o ledger mudou -> persiste
+    if (timer.mode === "focus" && !timer.running) timer.remaining = durationFor("focus");
     renderAll();
   }
 
@@ -574,15 +821,17 @@
     applyModeVisuals();
     renderTimer();
     renderStatus();
+    renderQueue();
     renderTasks();
   }
 
   function applyModeVisuals() {
     const m = MODES[timer.mode];
     document.documentElement.style.setProperty("--bg", m.bg);
-    const chartActive = timerCard.classList.contains("show-chart");
+    const view = timerCard.classList.contains("show-chart") ? "chart"
+               : timerCard.classList.contains("show-log") ? "log" : null;
     document.querySelectorAll(".tab").forEach(tab => {
-      const isActive = chartActive ? tab.dataset.view === "chart" : tab.dataset.mode === timer.mode;
+      const isActive = view ? tab.dataset.view === view : tab.dataset.mode === timer.mode;
       tab.classList.toggle("active", isActive);
     });
   }
@@ -626,20 +875,25 @@
     let autoStart;
     if (timer.mode === "focus") {
       const finished = currentTask();               // tarefa que acabou de ser focada
-      if (finished) finished.completed = (finished.completed || 0) + 1; // contagem automática
+      if (finished) {
+        const mins = finished.minutes ? finished.minutes : state.settings.focus;
+        logPomodoro(finished, mins);                // histórico = fonte única da contagem
+      }
       timer.completedPomos++;   // contagem para o intervalo longo
-      timer.cursor++;           // avança para a próxima tarefa da sequência
+      advance();                // balanceador elege a próxima tarefa do ciclo
       saveState();
+      renderLog();              // reflete no histórico se a aba estiver aberta
       const next = breakAfterFocus();
       setMode(next);
       autoStart = state.settings.autoBreak;
     } else {
-      // terminou um intervalo -> volta para o foco (próxima tarefa da sequência)
+      // terminou um intervalo -> volta para o foco (tarefa já eleita pelo advance)
       setMode("focus");
       autoStart = state.settings.autoPomo;
     }
 
     renderStatus();
+    renderQueue();
     renderTasks();
     if (autoStart && activeTasks().length > 0) start();
   }
@@ -725,9 +979,116 @@
     }
   }
 
+  // ==========================================================================
+  // Fila "A seguir": tarefa atual + próximas previstas
+  // --------------------------------------------------------------------------
+  // O SWRR é determinístico: rodando advance() numa CÓPIA do saldo (sem tocar no
+  // estado real), sabemos exatamente quais tarefas virão. Os horários são
+  // projetados somando foco + pausas (curta/longa a cada z) ao relógio atual.
+  // ==========================================================================
+  let queueAhead = 5;         // quantas próximas mostrar além da atual
+  const QUEUE_MAX = 50;       // teto (o botão "+5" some ao chegar aqui)
+
+  // Simula os próximos `count` focos sem alterar timer.cw.
+  function upcomingTasks(count) {
+    const act = activeTasks();
+    if (act.length === 0) return [];
+    const cw = { ...timer.cw };
+    const W = act.reduce((s, t) => s + weightOf(t), 0);
+    const seq = [];
+    for (let k = 0; k < count; k++) {
+      let best = null;
+      for (const t of act) {
+        const v = (cw[t.id] || 0) + weightOf(t);
+        cw[t.id] = v;
+        if (best === null || v > cw[best.id]) best = t;
+      }
+      cw[best.id] -= W;
+      seq.push(best);
+    }
+    return seq;
+  }
+
+  // Horário de início previsto de cada slot (foco atual + próximos).
+  function projectStartTimes(slots) {
+    const focusSec = t => (t.minutes ? t.minutes : state.settings.focus) * 60;
+    const shortSec = state.settings.short * 60;
+    const longSec = state.settings.long * 60;
+    const z = state.settings.interval;
+    const now = Date.now();
+
+    // início do slot atual: em foco, quando começou; em pausa, após a pausa restante
+    let start = (timer.mode === "focus")
+      ? now - Math.max(0, focusSec(slots[0]) - timer.remaining) * 1000
+      : now + Math.max(0, timer.remaining) * 1000;
+
+    const starts = [new Date(start)];
+    let cp = timer.completedPomos;                 // focos concluídos antes do slot atual
+    for (let i = 1; i < slots.length; i++) {
+      cp += 1;                                      // o slot i-1 conclui
+      const brk = (cp % z === 0) ? longSec : shortSec;
+      start += (focusSec(slots[i - 1]) + brk) * 1000;
+      starts.push(new Date(start));
+    }
+    return starts;
+  }
+
+  function renderQueue() {
+    const strip = document.getElementById("queueStrip");
+    const queueEl = document.getElementById("queue");
+    if (!strip || !queueEl) return;
+
+    const cur = currentTask();
+    if (!cur) { strip.innerHTML = ""; queueEl.style.display = "none"; return; }
+    queueEl.style.display = "";
+
+    const slots = [cur, ...upcomingTasks(Math.min(queueAhead, QUEUE_MAX))];
+    const starts = projectStartTimes(slots);
+
+    strip.innerHTML = "";
+    slots.forEach((t, i) => {
+      if (i > 0) {
+        const arrow = document.createElement("span");
+        arrow.className = "q-arrow"; arrow.textContent = "›";
+        strip.appendChild(arrow);
+      }
+      const pill = document.createElement("div");
+      pill.className = "q-pill" + (i === 0 ? " current" : "");
+      pill.style.setProperty("--c", ensureColor(t.name));
+      pill.innerHTML = '<div class="q-name"></div><div class="q-time"></div>';
+      pill.querySelector(".q-name").textContent = (i === 0 ? "▶ " : "") + t.name;
+      pill.querySelector(".q-time").textContent =
+        starts[i].toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+      if (i > 0) {                                            // pílula futura: clicar = fazer agora
+        pill.title = "Fazer “" + t.name + "” agora (mantém as proporções)";
+        pill.addEventListener("click", () => setActiveTask(t.id));
+      }
+      strip.appendChild(pill);
+    });
+
+    if (queueAhead < QUEUE_MAX) {
+      const more = document.createElement("button");
+      more.className = "q-more"; more.textContent = "+5";
+      more.title = "Mostrar mais tarefas previstas";
+      more.addEventListener("click", () => { queueAhead = Math.min(QUEUE_MAX, queueAhead + 5); renderQueue(); });
+      strip.appendChild(more);
+    }
+  }
+
+  // Contagem de pomodoros concluídos por tarefa, direto do HISTÓRICO (fonte única).
+  function completedByTask() {
+    const m = {};
+    (Array.isArray(state.log) ? state.log : []).forEach(e => {
+      if (e.type !== "proportions" && e.taskId) m[e.taskId] = (m[e.taskId] || 0) + 1;
+    });
+    return m;
+  }
+
   function renderTasks() {
     taskList.innerHTML = "";
     const activeTask = currentTask();
+    const totW = totalWeight();
+    const doneCounts = completedByTask();
 
     state.tasks.forEach(task => {
       if (task.id === editingId) {
@@ -743,6 +1104,8 @@
 
       const dur = task.minutes ? task.minutes : state.settings.focus;
       const durHtml = task.minutes ? `<b>${dur} min ⏰ *</b>` : `${dur} min ⏰`;
+      const w = weightOf(task);
+      const pct = (!task.done && totW > 0) ? Math.round((w / totW) * 100) + "%" : "—";
       el.style.background = ensureColor(task.name);
       el.setAttribute("draggable", "true");
       el.dataset.id = task.id;
@@ -751,9 +1114,9 @@
         <button class="check" title="Concluir">${task.done ? "✓" : ""}</button>
         <div class="task-main" title="Clique para tornar esta a tarefa ativa">
           <div class="task-name"></div>
-          <div class="task-meta">${task.pomodoros} 🍅 · ${durHtml}</div>
+          <div class="task-meta"><b>${pct}</b> · peso ${w} · ${durHtml}</div>
         </div>
-        <span class="task-badge" title="Pomodoros concluídos">${task.completed || 0} 🍅</span>
+        <span class="task-badge" title="Pomodoros concluídos (do histórico)">${doneCounts[task.id] || 0} 🍅</span>
         <div class="task-actions">
           <button class="icon-btn edit" title="Editar">✏️</button>
           <button class="icon-btn del" title="Remover">🗑️</button>
@@ -775,35 +1138,49 @@
     });
   }
 
-  // Gráfico de colunas: pomodoros concluídos, agrupados por NOME de tarefa (somando).
-  // Duas tarefas de mesmo nome viram uma única coluna com a soma dos concluídos.
+  // Início (timestamp) da faixa de tempo escolhida para o gráfico.
+  // "all" => desde sempre; senão, janela deslizante de N dias/semanas/meses.
+  function chartCutoff() {
+    const unit = state.settings.chartRangeUnit;
+    if (unit === "all") return -Infinity;
+    const n = state.settings.chartRangeN;
+    const d = new Date();
+    if (unit === "weeks") d.setDate(d.getDate() - n * 7);
+    else if (unit === "months") d.setMonth(d.getMonth() - n);
+    else d.setDate(d.getDate() - n);          // days (padrão)
+    return d.getTime();
+  }
+
+  // Gráfico de colunas a partir do HISTÓRICO de pomodoros concluídos, dentro da
+  // faixa de tempo. Agrupa por NOME (soma) e ordena do maior para o menor.
   function chartGroups() {
-    const groups = [];              // preserva a ordem de primeira aparição
+    const cutoff = chartCutoff();
+    const groups = [];
     const byName = new Map();
-    state.tasks.forEach(task => {
-      const name = task.name;
-      const val = task.completed || 0;
-      if (byName.has(name)) {
-        byName.get(name).total += val;
-      } else {
-        const g = { name, total: val };
-        byName.set(name, g);
-        groups.push(g);
-      }
+    (Array.isArray(state.log) ? state.log : []).forEach(e => {
+      if (e.type === "proportions") return;   // conta só pomodoros
+      const t = new Date(e.at).getTime();
+      if (isNaN(t) || t < cutoff) return;      // fora da faixa
+      const name = e.name || "Sem nome";
+      if (byName.has(name)) byName.get(name).total += 1;
+      else { const g = { name, total: 1 }; byName.set(name, g); groups.push(g); }
     });
+    groups.sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
     return groups;
   }
 
   function renderChart() {
     chartBars.innerHTML = "";
     const groups = chartGroups();
+    const sum = groups.reduce((acc, g) => acc + g.total, 0);
+    const totalEl = document.getElementById("chartTotal");
+    if (totalEl) totalEl.textContent = sum ? (sum + (sum === 1 ? " pomodoro no período" : " pomodoros no período")) : "";
     if (groups.length === 0) {
-      chartBars.innerHTML = '<div class="chart-empty">Nenhuma tarefa ainda.</div>';
+      chartBars.innerHTML = '<div class="chart-empty">Nenhum pomodoro concluído no período.</div>';
       return;
     }
     const maxPx = 170;
     const max = Math.max(1, ...groups.map(g => g.total));
-    const sum = groups.reduce((acc, g) => acc + g.total, 0);
     groups.forEach((g, i) => {
       const h = Math.round((g.total / max) * maxPx);
       const pct = sum > 0 ? Math.round((g.total / sum) * 100) : 0;
@@ -819,7 +1196,123 @@
     });
   }
 
-  // Barra empilhada: proporção do ciclo por cor/nome, ponderada por pomodoros.
+  // Registra um pomodoro concluído no histórico persistente (gravado no saveState).
+  function logPomodoro(task, minutes) {
+    if (!Array.isArray(state.log)) state.log = [];
+    state.log.push({
+      at: new Date().toISOString(),
+      type: "pomodoro",
+      taskId: task.id,
+      name: task.name,
+      minutes: minutes,
+    });
+  }
+
+  // Registra no histórico um ajuste de proporções salvo pelo usuário (snapshot das %).
+  function logProportions(items) {
+    if (!Array.isArray(state.log)) state.log = [];
+    state.log.push({ at: new Date().toISOString(), type: "proportions", items: items });
+  }
+
+  // Assinatura das tarefas ativas (nome:peso) para detectar mudança real ao salvar.
+  function tasksSignature(tasks) {
+    return tasks.filter(t => !t.done).map(t => t.name + ":" + weightOf(t)).join("|");
+  }
+
+  // Vista de histórico: entradas mais recentes primeiro, agrupadas por dia.
+  function renderLog() {
+    const el = document.getElementById("logList");
+    if (!el) return;
+    const entries = Array.isArray(state.log) ? state.log : [];
+    const countEl = document.getElementById("logCount");
+    const pomos = entries.filter(e => e.type !== "proportions").length;
+    if (countEl) countEl.textContent = pomos ? pomos + (pomos === 1 ? " pomodoro" : " pomodoros") : "";
+
+    el.innerHTML = "";
+    if (entries.length === 0) {
+      el.innerHTML = '<div class="chart-empty">Nenhum pomodoro concluído ainda.</div>';
+      return;
+    }
+
+    const CAP = 500;                              // teto de itens exibidos (todos ficam salvos)
+    const recent = entries.slice(-CAP).reverse();
+    let lastDay = null;
+    recent.forEach(e => {
+      const d = new Date(e.at);
+      const valid = !isNaN(d.getTime());
+      const dayKey = valid ? d.toLocaleDateString("pt-BR") : "—";
+      if (dayKey !== lastDay) {
+        const dh = document.createElement("div");
+        dh.className = "log-day";
+        dh.textContent = dayKey;
+        el.appendChild(dh);
+        lastDay = dayKey;
+      }
+      const time = valid ? d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "--:--";
+
+      // evento de ajuste de proporções: mostra os chips coloridos com as %
+      if (e.type === "proportions") {
+        const item = document.createElement("div");
+        item.className = "log-item log-prop";
+        item.innerHTML = '<span class="log-time"></span><div class="log-prop-body"><div class="log-prop-head">⚖️ Proporções ajustadas</div><div class="log-chips"></div></div>';
+        item.querySelector(".log-time").textContent = time;
+        const chips = item.querySelector(".log-chips");
+        (e.items || []).forEach(it => {
+          const c = document.createElement("span");
+          c.className = "log-chip";
+          c.innerHTML = '<span class="log-chip-dot"></span><span class="log-chip-name"></span> <b></b>';
+          c.querySelector(".log-chip-dot").style.background = ensureColor(it.name);
+          c.querySelector(".log-chip-name").textContent = it.name;
+          c.querySelector("b").textContent = it.pct + "%";
+          chips.appendChild(c);
+        });
+        el.appendChild(item);
+        return;
+      }
+
+      // pomodoro concluído
+      const item = document.createElement("div");
+      item.className = "log-item";
+      item.innerHTML = '<span class="log-dot"></span><span class="log-time"></span><span class="log-name"></span><span class="log-min"></span>';
+      item.querySelector(".log-dot").style.background = ensureColor(e.name);
+      item.querySelector(".log-time").textContent = time;
+      item.querySelector(".log-name").textContent = e.name;
+      item.querySelector(".log-min").textContent = e.minutes + " min";
+      el.appendChild(item);
+    });
+  }
+
+  function clearLog() {
+    if (!Array.isArray(state.log) || state.log.length === 0) return;
+    if (!confirm("Apagar todo o histórico de pomodoros? As tarefas continuam; os contadores (🍅) e o gráfico, que vêm do histórico, voltam a zero. Considere exportar antes.")) return;
+    state.log = [];
+    saveState();
+    renderAll();   // badges (🍅) e gráfico vêm do log -> precisam re-renderizar também
+  }
+
+  // --------- Controle da faixa de tempo do gráfico "Concluídos" ---------
+  const chartRangeN = document.getElementById("chartRangeN");
+  const chartRangeUnit = document.getElementById("chartRangeUnit");
+
+  function syncChartRangeControls() {
+    chartRangeN.value = state.settings.chartRangeN;
+    chartRangeUnit.value = state.settings.chartRangeUnit;
+    chartRangeN.disabled = state.settings.chartRangeUnit === "all";
+  }
+
+  function onChartRangeChange() {
+    state.settings.chartRangeN = clampInt(chartRangeN.value, 1, 999, 7);
+    state.settings.chartRangeUnit = ["days", "weeks", "months", "all"].includes(chartRangeUnit.value)
+      ? chartRangeUnit.value : "days";
+    chartRangeN.disabled = state.settings.chartRangeUnit === "all";
+    saveState();
+    renderChart();
+  }
+
+  chartRangeN.addEventListener("input", onChartRangeChange);
+  chartRangeUnit.addEventListener("change", onChartRangeChange);
+
+  // Barra empilhada: proporção do ciclo por cor/nome, ponderada pelo peso.
   function renderProportionBar() {
     const bar = document.getElementById("proportionBar");
     bar.innerHTML = "";
@@ -827,8 +1320,8 @@
     const groups = [];
     const byName = new Map();
     activeTasks().forEach(t => {
-      if (byName.has(t.name)) byName.get(t.name).pomos += t.pomodoros;
-      else { const g = { name: t.name, pomos: t.pomodoros }; byName.set(t.name, g); groups.push(g); }
+      if (byName.has(t.name)) byName.get(t.name).pomos += weightOf(t);
+      else { const g = { name: t.name, pomos: weightOf(t) }; byName.set(t.name, g); groups.push(g); }
     });
 
     const total = groups.reduce((acc, g) => acc + g.pomos, 0);
@@ -857,28 +1350,31 @@
     seg._labelTimer = setTimeout(() => seg.classList.remove("show-label"), 1800);
   }
 
-  function showChart() {
-    document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.view === "chart"));
-    timerCard.classList.add("show-chart");
-    renderChart();
+  // Alterna as "vistas" do cartão: gráfico, histórico ou nenhuma (só o timer).
+  function showView(view) {
+    timerCard.classList.toggle("show-chart", view === "chart");
+    timerCard.classList.toggle("show-log", view === "log");
+    document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.view === view));
+    if (view === "chart") { syncChartRangeControls(); renderChart(); }
+    if (view === "log") renderLog();
   }
 
-  function hideChart() {
-    timerCard.classList.remove("show-chart");
+  function hideViews() {
+    timerCard.classList.remove("show-chart", "show-log");
   }
 
   // --------- Clique nas abas ---------
-  // - Aba "Concluídos" (gráfico): só mostra o gráfico; o timer NÃO para.
+  // - Abas "Concluídos"/"Histórico": só mostram a vista; o timer NÃO para.
   // - Voltar para o modo atual (ex.: Pomodoro estando em Pomodoro): apenas revela
   //   o timer, sem pausar nem reiniciar.
   // - Trocar entre Pomodoro/intervalos (mudança real de modo): se houver progresso
   //   a perder, pede confirmação; senão troca direto.
   function onTabClick(tab) {
-    if (tab.dataset.view === "chart") { showChart(); return; }
+    if (tab.dataset.view) { showView(tab.dataset.view); return; }   // chart | log
 
     const mode = tab.dataset.mode;
     if (mode === timer.mode) {          // voltar ao modo atual: só revela o timer
-      hideChart();
+      hideViews();
       applyModeVisuals();
       return;
     }
@@ -889,7 +1385,7 @@
   }
 
   function switchMode(mode) {
-    hideChart();
+    hideViews();
     pause();
     setMode(mode);
   }
@@ -939,8 +1435,10 @@
     applyModeVisuals();
     renderTimer();
     renderStatus();
+    renderQueue();
     renderTasks();
     renderChart();
+    renderLog();
     renderProportionBar();
   }
 
@@ -951,6 +1449,7 @@
     const t = state.tasks.find(x => x.id === id);
     if (t) t.done = !t.done;
     saveState();
+    ensureCurrent();
     // se o modo é foco e a tarefa mudou, recalcula tempo se timer parado
     if (!timer.running && timer.mode === "focus") timer.remaining = durationFor("focus");
     renderAll();
@@ -958,7 +1457,9 @@
 
   function removeTask(id) {
     state.tasks = state.tasks.filter(x => x.id !== id);
+    delete timer.cw[id];
     saveState();
+    ensureCurrent();
     if (!timer.running && timer.mode === "focus") timer.remaining = durationFor("focus");
     renderAll();
   }
@@ -966,6 +1467,7 @@
   function clearDone() {
     state.tasks = state.tasks.filter(x => !x.done);
     saveState();
+    ensureCurrent();
     renderAll();
   }
 
@@ -993,18 +1495,14 @@
         <input type="text" id="fName" placeholder="No que você vai trabalhar?" />
         <div class="fields">
           <div class="field">
-            <label>Pomodoros no ciclo</label>
-            <div class="num"><input type="number" id="fPomos" min="1" max="20" value="1" /></div>
+            <label>Proporção (peso)</label>
+            <div class="num"><input type="number" id="fWeight" min="1" max="1000" value="10" /></div>
+            <div class="hint">quanto maior, mais tempo</div>
           </div>
           <div class="field">
             <label>Tempo do pomodoro (min)</label>
             <div class="num"><input type="number" id="fMin" min="1" max="180" placeholder="padrão" /></div>
             <div class="hint">vazio = usa o padrão (x)</div>
-          </div>
-          <div class="field">
-            <label>Concluídos</label>
-            <div class="num"><input type="number" id="fDone" min="0" max="999" value="0" /></div>
-            <div class="hint">conta sozinho; ajuste se quiser</div>
           </div>
           <div class="field">
             <label>Cor</label>
@@ -1019,9 +1517,8 @@
       </div>`;
 
     const nameEl = document.getElementById("fName");
-    const pomosEl = document.getElementById("fPomos");
+    const weightEl = document.getElementById("fWeight");
     const minEl = document.getElementById("fMin");
-    const doneEl = document.getElementById("fDone");
     const colorEl = document.getElementById("fColor");
 
     // cor mostrada: a do nome (se já editando) ou a próxima cor automática livre
@@ -1031,13 +1528,12 @@
 
     if (editing) {
       nameEl.value = editing.name;
-      pomosEl.value = editing.pomodoros;
+      weightEl.value = editing.weight;
       minEl.value = editing.minutes || "";
-      doneEl.value = editing.completed || 0;
     }
     nameEl.focus();
 
-    const submit = () => saveForm(editId, nameEl, pomosEl, minEl, doneEl, colorEl);
+    const submit = () => saveForm(editId, nameEl, weightEl, minEl, colorEl);
     document.getElementById("fCancel").onclick = closeForm;
     document.getElementById("fSave").onclick = submit;
     nameEl.addEventListener("keydown", e => { if (e.key === "Enter") submit(); });
@@ -1049,24 +1545,24 @@
     renderTasks();
   }
 
-  function saveForm(editId, nameEl, pomosEl, minEl, doneEl, colorEl) {
+  function saveForm(editId, nameEl, weightEl, minEl, colorEl) {
     const name = nameEl.value.trim() || "Sem nome";
-    const pomodoros = clampInt(pomosEl.value, 1, 20, 1);
+    const weight = clampInt(weightEl.value, 1, 1000, 10);
     const minutes = minEl.value.trim() === "" ? null : clampInt(minEl.value, 1, 180, state.settings.focus);
-    const completed = clampInt(doneEl.value, 0, 999, 0);
 
     ensureColor(name);                                     // garante cor automática do nome
     if (colorEl.dataset.touched) state.colors[name] = colorEl.value; // override manual
 
     if (editId) {
       const t = state.tasks.find(x => x.id === editId);
-      Object.assign(t, { name, pomodoros, minutes, completed });
+      Object.assign(t, { name, weight, minutes });
     } else {
-      state.tasks.push({ id: uid(), name, minutes, pomodoros, done: false, completed });
+      state.tasks.push({ id: uid(), name, minutes, weight, done: false });
     }
     saveState();
     editingId = null;
     formSlot.innerHTML = "";
+    ensureCurrent();
     if (!timer.running && timer.mode === "focus") timer.remaining = durationFor("focus");
     renderAll();
   }
@@ -1157,11 +1653,13 @@
       settings: state.settings,
       tasks: state.tasks,
       colors: state.colors,
+      log: state.log,
       timer: {
         mode: timer.mode,
         remaining: timer.remaining,
         completedPomos: timer.completedPomos,
-        cursor: timer.cursor,
+        cw: timer.cw,
+        currentId: timer.currentId,
       },
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
@@ -1190,15 +1688,32 @@
       id: (t && t.id) ? String(t.id) : uid(),
       name: (t && typeof t.name === "string") ? t.name : "Sem nome",
       minutes: (t && t.minutes) ? clampInt(t.minutes, 1, 180, state.settings.focus) : null,
-      pomodoros: clampInt(t && t.pomodoros, 1, 20, 1),
+      weight: clampInt(t && t.weight, 1, 1000, 10),
       done: !!(t && t.done),
-      completed: nonNegInt(t && t.completed),
     };
   }
 
   function nonNegInt(v) {
     const n = parseInt(v, 10);
     return (isNaN(n) || n < 0) ? 0 : n;
+  }
+
+  function normalizeLogEntry(e) {
+    if (!e || typeof e !== "object" || typeof e.at !== "string") return null;
+    if (e.type === "proportions") {
+      const items = Array.isArray(e.items) ? e.items.map(it => ({
+        name: (it && typeof it.name === "string") ? it.name : "Sem nome",
+        pct: nonNegInt(it && it.pct),
+      })) : [];
+      return { at: e.at, type: "proportions", items };
+    }
+    return {
+      at: e.at,
+      type: "pomodoro",
+      taskId: e.taskId != null ? String(e.taskId) : null,
+      name: typeof e.name === "string" ? e.name : "Sem nome",
+      minutes: nonNegInt(e.minutes) || state.settings.focus,
+    };
   }
 
   function applyImport(data) {
@@ -1211,11 +1726,14 @@
     if (data.settings) state.settings = { ...defaultSettings, ...data.settings };
     if (Array.isArray(data.tasks)) state.tasks = data.tasks.map(normalizeTask);
     state.colors = (data.colors && typeof data.colors === "object") ? data.colors : {};
+    state.log = Array.isArray(data.log) ? data.log.map(normalizeLogEntry).filter(Boolean) : [];
 
     const t = data.timer || {};
     timer.mode = ["focus", "short", "long"].includes(t.mode) ? t.mode : "focus";
     timer.completedPomos = nonNegInt(t.completedPomos);
-    timer.cursor = nonNegInt(t.cursor);
+    timer.cw = (t.cw && typeof t.cw === "object") ? t.cw : {};
+    timer.currentId = t.currentId || null;
+    ensureCurrent();
     timer.remaining = (typeof t.remaining === "number" && t.remaining > 0)
       ? t.remaining : durationFor(timer.mode);
 
@@ -1360,6 +1878,7 @@
 
   document.getElementById("addTaskBtn").addEventListener("click", () => openForm(null));
   document.getElementById("clearDone").addEventListener("click", clearDone);
+  document.getElementById("clearLog").addEventListener("click", clearLog);
   document.getElementById("openSettings").addEventListener("click", openSettings);
   document.getElementById("closeSettings").addEventListener("click", closeSettings);
   document.getElementById("saveSettings").addEventListener("click", saveSettings);
@@ -1392,11 +1911,205 @@
   });
 
   // ==========================================================================
+  // Editor visual de proporções
+  // --------------------------------------------------------------------------
+  // Cada tarefa tem uma BARRA independente (arraste a ponta p/ definir a %).
+  // A barra cheia = 100%. O medidor no topo empilha as fatias e mostra o vazio.
+  // Salvar só habilita quando o total fecha EXATAMENTE 100% (sem sobra nem falta).
+  // Tarefas concluídas ficam de fora (não entram na proporção) e são preservadas.
+  // ==========================================================================
+  const propOverlay = document.getElementById("propOverlay");
+  const peMeter = document.getElementById("peMeter");
+  const peRows = document.getElementById("peRows");
+  const peTotalEl = document.getElementById("peTotal");
+  const peSaveBtn = document.getElementById("propSave");
+  let peData = [];        // [{ id, name, color, pct, minutes }]
+
+  const peSum = () => peData.reduce((s, r) => s + r.pct, 0);
+
+  function openPropEditor() {
+    peData = state.tasks.filter(t => !t.done).map(t => ({
+      id: t.id, name: t.name, color: ensureColor(t.name),
+      pct: weightOf(t), minutes: t.minutes,
+    }));
+    if (peData.length === 0) {
+      peData.push({ id: null, name: "Nova tarefa", color: nextAutoColor(), pct: 100, minutes: null });
+    }
+    peNormalize();
+    peBuild();
+    propOverlay.classList.add("open");
+  }
+
+  function closePropEditor() { propOverlay.classList.remove("open"); }
+
+  // Reescala os pct para somarem exatamente 100 (método do maior resto).
+  function peNormalize() {
+    const n = peData.length;
+    if (n === 0) return;
+    const sum = peData.reduce((s, r) => s + Math.max(0, r.pct), 0);
+    if (sum <= 0) {
+      const base = Math.floor(100 / n), left = 100 - base * n;
+      peData.forEach((r, i) => { r.pct = base + (i < left ? 1 : 0); });
+      return;
+    }
+    const raw = peData.map(r => Math.max(0, r.pct) / sum * 100);
+    const floors = raw.map(Math.floor);
+    const left = 100 - floors.reduce((a, b) => a + b, 0);
+    const order = raw.map((v, i) => [i, v - Math.floor(v)]).sort((a, b) => b[1] - a[1]);
+    peData.forEach((r, i) => { r.pct = floors[i]; });
+    for (let k = 0; k < left; k++) peData[order[k % order.length][0]].pct += 1;
+  }
+
+  // Define a % da linha i, de forma INDEPENDENTE (0..100). Não mexe nas outras.
+  function peSetPct(i, v) {
+    peData[i].pct = Math.max(0, Math.min(100, Math.round(v)));
+  }
+
+  // Constrói o DOM (linhas com barra própria). Chamado ao abrir e ao add/remover.
+  function peBuild() {
+    peRows.innerHTML = "";
+    peData.forEach((r, i) => {
+      const row = document.createElement("div");
+      row.className = "pe-row";
+      row.innerHTML =
+        '<input class="pe-color" type="color" title="Cor" />' +
+        '<input class="pe-name" type="text" placeholder="Nome" />' +
+        '<div class="pe-track" title="Arraste a ponta para ajustar"><div class="pe-fill"></div><div class="pe-grip"></div></div>' +
+        '<input class="pe-pct" type="number" min="0" max="100" />' +
+        '<button class="pe-del" title="Remover">🗑️</button>';
+      const colorEl = row.querySelector(".pe-color");
+      const nameEl = row.querySelector(".pe-name");
+      const track = row.querySelector(".pe-track");
+      const pctEl = row.querySelector(".pe-pct");
+      colorEl.value = r.color; nameEl.value = r.name; pctEl.value = r.pct;
+
+      colorEl.addEventListener("input", () => { r.color = colorEl.value; peSync(); });
+      nameEl.addEventListener("input", () => { r.name = nameEl.value; peSync(); });
+      pctEl.addEventListener("input", () => { if (pctEl.value === "") return; peSetPct(i, +pctEl.value); peSync(); });
+      pctEl.addEventListener("blur", peSync);
+      track.addEventListener("pointerdown", e => peTrackDown(e, i, track));
+      row.querySelector(".pe-del").addEventListener("click", () => peRemove(i));
+      peRows.appendChild(row);
+    });
+    peSync();
+  }
+
+  // Atualiza medidor, barras e a trava do Salvar sem recriar o DOM.
+  function peSync() {
+    peRows.querySelectorAll(".pe-row").forEach((row, i) => {
+      const r = peData[i];
+      const fill = row.querySelector(".pe-fill");
+      fill.style.width = r.pct + "%";
+      fill.style.background = r.color;
+      row.querySelector(".pe-grip").style.left = r.pct + "%";
+      const pctEl = row.querySelector(".pe-pct");
+      if (document.activeElement !== pctEl) pctEl.value = r.pct;
+    });
+
+    const sum = peSum();
+    peMeter.innerHTML = "";
+    peData.forEach(r => {
+      if (r.pct <= 0) return;
+      const seg = document.createElement("div");
+      seg.className = "pe-mseg"; seg.style.flexGrow = r.pct; seg.style.background = r.color;
+      seg.title = r.name + " · " + r.pct + "%";
+      peMeter.appendChild(seg);
+    });
+    if (sum < 100) {
+      const gap = document.createElement("div");
+      gap.className = "pe-mgap"; gap.style.flexGrow = 100 - sum;
+      peMeter.appendChild(gap);
+    }
+    peMeter.classList.toggle("over", sum > 100);
+
+    let msg, cls;
+    if (sum === 100) { msg = "100% ✓ pronto para salvar"; cls = "ok"; }
+    else if (sum < 100) { msg = "Faltam " + (100 - sum) + "% para completar"; cls = "under"; }
+    else { msg = "Excedeu " + (sum - 100) + "% — tire de alguma barra"; cls = "over"; }
+    peTotalEl.textContent = msg;
+    peTotalEl.className = "pe-total " + cls;
+    peSaveBtn.disabled = (sum !== 100);
+  }
+
+  function peAdd() {
+    peData.push({ id: null, name: "Nova tarefa", color: nextAutoColor(), pct: 0, minutes: null });
+    peBuild();   // entra em 0% -> o usuário arrasta para alocar
+  }
+
+  function peRemove(i) {
+    if (peData.length <= 1) return;   // mantém ao menos uma
+    peData.splice(i, 1);
+    peBuild();   // deixa o vazio -> o usuário redistribui
+  }
+
+  // Arraste da barra de uma tarefa: a ponta segue o ponteiro (0..100), independente.
+  function peTrackDown(e, i, track) {
+    const rect = track.getBoundingClientRect();
+    const setFromX = x => { peSetPct(i, (x - rect.left) / rect.width * 100); peSync(); };
+    track.setPointerCapture(e.pointerId);
+    track.classList.add("drag");
+    const move = ev => setFromX(ev.clientX);
+    const up = () => {
+      track.classList.remove("drag");
+      track.removeEventListener("pointermove", move);
+      track.removeEventListener("pointerup", up);
+      track.removeEventListener("pointercancel", up);
+    };
+    track.addEventListener("pointermove", move);
+    track.addEventListener("pointerup", up);
+    track.addEventListener("pointercancel", up);
+    setFromX(e.clientX);
+    e.preventDefault();
+  }
+
+  // Grava: reconcilia as tarefas não concluídas (peso = %), cria as novas,
+  // remove as excluídas e preserva as concluídas.
+  function savePropEditor() {
+    if (peSum() !== 100) return;   // trava: só salva com o medidor cheio (100%)
+    peData.forEach(r => { r.name = (r.name || "").trim() || "Sem nome"; });
+    peData.forEach(r => { state.colors[r.name] = r.color; });
+
+    const beforeSig = tasksSignature(state.tasks);
+
+    const doneTasks = state.tasks.filter(t => t.done);
+    const byId = new Map(state.tasks.map(t => [t.id, t]));
+    const newActive = peData.map(r => {
+      const base = (r.id && byId.get(r.id)) ? byId.get(r.id) : { id: uid() };
+      return { id: base.id, name: r.name, minutes: r.minutes || null, weight: r.pct, done: false };
+    });
+    state.tasks = [...newActive, ...doneTasks];
+
+    // só registra se as proporções/tarefas de fato mudaram
+    if (tasksSignature(state.tasks) !== beforeSig) {
+      logProportions(peData.map(r => ({ name: r.name, pct: r.pct })));
+    }
+
+    const liveIds = new Set(state.tasks.map(t => t.id));
+    Object.keys(timer.cw).forEach(id => { if (!liveIds.has(id)) delete timer.cw[id]; });
+
+    saveState();
+    ensureCurrent();
+    if (!timer.running && timer.mode === "focus") timer.remaining = durationFor("focus");
+    closePropEditor();
+    renderAll();
+  }
+
+  document.getElementById("openPropEditor").addEventListener("click", openPropEditor);
+  document.getElementById("propClose").addEventListener("click", closePropEditor);
+  document.getElementById("propCancel").addEventListener("click", closePropEditor);
+  document.getElementById("propSave").addEventListener("click", savePropEditor);
+  document.getElementById("peAdd").addEventListener("click", peAdd);
+  propOverlay.addEventListener("click", e => { if (e.target === propOverlay) closePropEditor(); });
+
+  // ==========================================================================
   // Boot
   // ==========================================================================
   fillSoundOptions();
+  syncChartRangeControls();
+  ensureCurrent();
   timer.remaining = durationFor("focus");
   renderAll();
+  saveState();   // persiste o ledger restaurado/eleito no boot
   </script>
 </body>
 </html>
